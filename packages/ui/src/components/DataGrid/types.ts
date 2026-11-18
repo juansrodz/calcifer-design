@@ -16,6 +16,17 @@ export interface DataGridQuery {
 
 export type DataGridRowEvent = MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>;
 
+/**
+ * How the user has laid out the columns, by column id. `order` holds the unpinned columns, hidden
+ * ones included, in the order they show; `widths` the widths in CSS pixels the user has set; and
+ * `hidden` the columns they have hidden.
+ */
+export interface DataGridColumnLayout {
+  order: string[];
+  widths: Record<string, number>;
+  hidden: string[];
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
@@ -87,6 +98,19 @@ export interface DataGridProps<Row extends RowData> {
    * controlled. Read once, on mount.
    */
   initialSorting?: SortingState;
+  /**
+   * The column layout the grid starts with: the order of the unpinned columns, the widths the user
+   * set and the columns they hid. Read once, on mount. It is normalised against `columns`: unknown
+   * ids are dropped, pinned columns stay out of `order`, columns missing from `order` follow the
+   * listed ones in definition order, widths are held within the column's bounds, and a column that
+   * cannot be hidden is not hidden.
+   */
+  initialColumnLayout?: Partial<DataGridColumnLayout>;
+  /**
+   * The user changed the column layout, with the whole layout, normalised as `initialColumnLayout`
+   * is. The grid does not call it on mount.
+   */
+  onColumnLayoutChange?: (layout: DataGridColumnLayout) => void;
   /**
    * Adds the search button to the toolbar. It opens a search field before the toolbar, which an
    * active search (`initialQuery.search`, say) keeps open. Like the filters, it needs

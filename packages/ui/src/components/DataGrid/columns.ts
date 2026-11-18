@@ -1,4 +1,8 @@
 import {
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
   createColumnHelper as createTanStackColumnHelper,
   createSortedRowModel,
   rowExpandingFeature,
@@ -23,11 +27,16 @@ import {
 // the default `sortFn: 'auto'` resolves to one of them by inspecting the column's values, and
 // without them it falls back to a raw `<`/`>` compare that sorts "Item 10" before "Item 2".
 // Selection and expansion are registered now so their props can be filled in without
-// changing the column types consumers have already built.
+// changing the column types consumers have already built. Ordering, visibility, pinning and sizing
+// are the column layout's: the grid feeds them its own state, and users never pin.
 export const dataGridFeatures = tableFeatures({
   rowSortingFeature,
   rowSelectionFeature,
   rowExpandingFeature,
+  columnOrderingFeature,
+  columnVisibilityFeature,
+  columnPinningFeature,
+  columnSizingFeature,
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text, datetime: sortFn_datetime },
 });
@@ -55,6 +64,12 @@ export interface DataGridColumnOptions<Row extends RowData> {
   filter?: DataGridColumnFilter;
   /** Whether search reads this column. Defaults to true; a column with no text is never matched. */
   searchable?: boolean;
+  /**
+   * Keeps the column at the start or end of every row, in definition order, whatever the user
+   * does: start-pinned columns follow the checkbox and expand columns, end-pinned ones precede the
+   * row actions column. A pinned column cannot be moved.
+   */
+  pin?: 'start' | 'end';
 }
 
 export type DataGridColumnDef<Row extends RowData, Value = unknown> = TanStackColumnDef<
@@ -101,8 +116,8 @@ export interface DataGridColumnHelper<Row extends RowData> {
 
 /**
  * The TanStack v9 column helper, typed to the grid's feature set, with extra column options:
- * `textValue`, `filter` and `searchable`. At runtime TanStack's helper only returns the definition
- * objects it is given, so the extra options pass straight through.
+ * `textValue`, `filter`, `searchable` and `pin`. At runtime TanStack's helper only returns the
+ * definition objects it is given, so the extra options pass straight through.
  */
 export function createDataGridColumnHelper<Row extends RowData>(): DataGridColumnHelper<Row> {
   return createTanStackColumnHelper<Features, Row>() as unknown as DataGridColumnHelper<Row>;

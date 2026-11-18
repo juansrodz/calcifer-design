@@ -129,7 +129,7 @@ export function GridRow<Row extends RowData>({
   const rowIndex = entryIndex + firstEntryRow;
   const selecting = checkbox !== undefined;
   const expandColumn = selecting ? 1 : 0;
-  const cells = row.getAllCells();
+  const cells = row.getVisibleCells();
   // With checkboxes aria-selected is the selection and the highlight is the current row;
   // without them the highlight is the only selection there is.
   let ariaSelected: boolean | undefined;

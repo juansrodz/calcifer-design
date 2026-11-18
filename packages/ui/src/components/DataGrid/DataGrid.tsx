@@ -30,6 +30,7 @@ import { createQueryMatcher, isSameQuery } from './query';
 import type { DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridHighlight } from './useGridHighlight';
+import { useColumnLayout } from './useColumnLayout';
 import { useGridQuery } from './useGridQuery';
 import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
@@ -93,6 +94,8 @@ export function DataGrid<Row extends RowData>({
   initialQuery,
   query,
   initialSorting,
+  initialColumnLayout,
+  onColumnLayoutChange,
   enableSearch = false,
   enableFilters = true,
   enableSorting = true,
@@ -237,13 +240,18 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
+  const columnLayout = useColumnLayout({ columns, initialColumnLayout, onColumnLayoutChange });
 
   const table = useTable({
     features: dataGridFeatures,
     data: shownRows,
     columns,
     getRowId,
-    state: { sorting: gridQuery.query.sorting, rowSelection: selection.rowSelection },
+    state: {
+      sorting: gridQuery.query.sorting,
+      rowSelection: selection.rowSelection,
+      ...columnLayout.tableState,
+    },
     manualSorting: serverMode,
     onSortingChange: (updater) =>
       gridQuery.setSorting(
@@ -272,8 +280,10 @@ export function DataGrid<Row extends RowData>({
     () => entries.filter((entry) => entry.kind === 'detail').length,
     [entries],
   );
+  // The visible columns in the order they render: start-pinned, then the others in layout order,
+  // then end-pinned. A column's header, filter cell and body cell all follow this order.
   const leafHeaders = table.getHeaderGroups()[0]?.headers ?? [];
-  const leafColumns = table.getAllLeafColumns();
+  const leafColumns = leafHeaders.map((header) => header.column);
   const columnCount = columnOffset + leafColumns.length + (renderRowActions ? 1 : 0);
   // Stable across sorts: TanStack's row index is the row's place in the shown rows.
   const panelIdOf = (row: { index: number }) => `${panelIdPrefix}-detail-${row.index}`;
