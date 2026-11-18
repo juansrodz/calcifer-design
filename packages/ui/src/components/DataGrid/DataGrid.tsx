@@ -18,7 +18,6 @@ import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
-import { columnListItemsOf } from './GridColumnList';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
 import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
@@ -33,6 +32,7 @@ import { createQueryMatcher, isSameQuery } from './query';
 import type { DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridHighlight } from './useGridHighlight';
+import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
 import { useGridQuery } from './useGridQuery';
 import { useGridMetrics } from './useGridMetrics';
@@ -327,14 +327,6 @@ export function DataGrid<Row extends RowData>({
   else if (entries.length === 0 && !showsLoadError) {
     stateKind = gridQuery.activeCount > 0 ? 'filteredEmpty' : 'empty';
   }
-  // The Columns popover's list, and the all-hidden state's.
-  const columnListItems = columnListItemsOf(columns, columnLayout.layout);
-  const columnList = {
-    columns: columnListItems,
-    onVisibleChange: (columnIds: string[], visible: boolean) =>
-      columnLayout.setHidden(columnIds, !visible),
-    labels: resolvedLabels,
-  };
   const rowHeight = estimatedRowHeight[density];
   const rowsPerViewport = Math.max(1, Math.floor((viewportHeight - headerHeight) / rowHeight));
   const rowsClickable = Boolean(onRowClick || highlightOnClick);
@@ -463,15 +455,13 @@ export function DataGrid<Row extends RowData>({
       return range ? Math.max(1, range.endIndex - range.startIndex + 1) : rowsPerViewport;
     },
   });
-  // Showing a column from the all-hidden state's list takes the list away with the focus in it,
-  // which would go to the page. When it has gone nowhere else, the grid's tab stop takes it.
-  const hadNoColumnsRef = useRef(false);
-  useLayoutEffect(() => {
-    const hadNoColumns = hadNoColumnsRef.current;
-    hadNoColumnsRef.current = noColumns;
-    if (hadNoColumns && !noColumns && document.activeElement === document.body) {
-      keyboard.gridRef.current?.querySelector<HTMLElement>('thead [data-focused]')?.focus();
-    }
+  const columnControls = useColumnControls({
+    columns,
+    columnLayout,
+    enableColumnHiding,
+    noColumns,
+    labels: resolvedLabels,
+    gridRef: keyboard.gridRef,
   });
   const focusedEntryIndex = keyboard.focusedCell.rowIndex - headRowCount;
   const pinnedIndexes = useMemo(
@@ -716,18 +706,7 @@ export function DataGrid<Row extends RowData>({
         matchModeLabel={resolvedLabels.matchMode}
         matchAllLabel={resolvedLabels.matchAll}
         matchAnyLabel={resolvedLabels.matchAny}
-        columnsPopover={
-          enableColumnHiding
-            ? {
-                buttonLabel: resolvedLabels.columns,
-                heading: resolvedLabels.columnsHeading(
-                  columnListItems.filter((item) => item.visible).length,
-                  columnListItems.length,
-                ),
-                list: columnList,
-              }
-            : undefined
-        }
+        columnsPopover={columnControls.columnsPopover}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
       <div
@@ -828,7 +807,7 @@ export function DataGrid<Row extends RowData>({
                 clearFilters={clearFiltersButton}
                 // Under an h2 card heading; under a deeper one, the empty state's deepest level.
                 headingLevel={headingLevel === 2 ? 3 : 4}
-                columnList={enableColumnHiding ? columnList : undefined}
+                columnList={columnControls.columnList}
                 columnCount={columnCount}
                 firstEntryRow={headRowCount}
               />
