@@ -57,6 +57,19 @@ function stubRenderedWidth(element: HTMLElement, width: number) {
   element.getBoundingClientRect = () => ({ width, height: 0 }) as DOMRect;
 }
 
+/**
+ * Lays the headers out at the widths given by name, as a browser would. Read when a handle
+ * measures, so a width changed in `widths` is the width the column then has. Call it before
+ * rendering to have the grid's first render see it.
+ */
+function stubHeaderWidths(widths: Record<string, number>) {
+  HTMLTableCellElement.prototype.getBoundingClientRect = function getBoundingClientRect(
+    this: HTMLElement,
+  ) {
+    return { width: widths[this.textContent ?? ''] ?? 0, height: 0 } as DOMRect;
+  };
+}
+
 /** Move into the controls of the named header, as a keyboard user does: focus it, press F2. */
 async function enterHeader(user: ReturnType<typeof userEvent.setup>, columnName: string) {
   act(() => headerOf(columnName).focus());
@@ -77,6 +90,7 @@ afterEach(() => {
   restoreElementSize();
   setPointerCapture.mockClear();
   delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+  delete (HTMLTableCellElement.prototype as Partial<HTMLTableCellElement>).getBoundingClientRect;
 });
 
 describe('column resizing', () => {
@@ -223,6 +237,80 @@ describe('column resizing', () => {
     await user.keyboard('{Home}');
     expect(lastReportedLayout(onColumnLayoutChange).widths).toEqual({});
     expect(headerOf('Name').style.inlineSize).toBe('');
+  });
+
+  it('a column that sizes to its content gives the width it is rendered at, focused or not', async () => {
+    const user = userEvent.setup();
+    const renderedWidths = { Name: 143.6, Category: 210 };
+    stubHeaderWidths(renderedWidths);
+    renderGrid();
+
+    // Before anything is focused: the rendered width, not the grid's default size.
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuenow', '144');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuetext', '144 pixels');
+    expect(separatorOf('Category')).toHaveAttribute('aria-valuenow', '210');
+    expect(separatorOf('Category')).toHaveAttribute('aria-valuetext', '210 pixels');
+    // A column with a width of its own gives that, whatever the page lays it out at.
+    expect(separatorOf('SKU')).toHaveAttribute('aria-valuenow', '180');
+
+    // The layout around it changes what it is rendered at, and the handle follows.
+    renderedWidths.Name = 130;
+    await enterHeader(user, 'SKU');
+    await user.keyboard('{ArrowRight}');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuenow', '130');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuetext', '130 pixels');
+  });
+
+  it('after Home on a frozen flexible column the handle says its rendered width again', async () => {
+    const user = userEvent.setup();
+    stubHeaderWidths({ Name: 143.6 });
+    renderGrid();
+    await enterHeader(user, 'Name');
+    await user.keyboard('{ArrowRight}');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuenow', '154');
+
+    await user.keyboard('{Home}');
+    // The handle still has focus, and the column is back to its content's width.
+    expect(document.activeElement).toBe(separatorOf('Name'));
+    expect(headerOf('Name').style.inlineSize).toBe('');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuenow', '144');
+    expect(separatorOf('Name')).toHaveAttribute('aria-valuetext', '144 pixels');
+  });
+
+  it("moves the next pinned column when a pinned column's width changes", async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 120 }),
+        columnHelper.accessor('name', { header: 'Name', pin: 'start' }),
+        columnHelper.accessor('category', { header: 'Category' }),
+        columnHelper.accessor('status', { header: 'Status', pin: 'end', size: 90 }),
+        columnHelper.accessor('updated', { header: 'Updated', pin: 'end' }),
+      ]),
+    });
+    const startInsetOf = (columnName: string) => headerOf(columnName).style.insetInlineStart;
+    const endInsetOf = (columnName: string) => headerOf(columnName).style.insetInlineEnd;
+    expect(startInsetOf('Name')).toBe('calc(var(--data-grid-leading-size) + 120px)');
+    expect(endInsetOf('Status')).toBe('calc(var(--data-grid-trailing-size) + 150px)');
+
+    // Each pinned column holds the room of the ones before it: SKU's width is Name's offset.
+    await enterHeader(user, 'SKU');
+    await user.keyboard('{ArrowRight}');
+    expect(startInsetOf('Name')).toBe('calc(var(--data-grid-leading-size) + 130px)');
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    expect(startInsetOf('Name')).toBe('calc(var(--data-grid-leading-size) + 80px)');
+    // SKU's own place is the edge's, whatever its width.
+    expect(startInsetOf('SKU')).toBe('calc(var(--data-grid-leading-size) + 0px)');
+
+    // At the end: Updated is nearest the edge, and Status sits past it.
+    await user.keyboard('{Escape}');
+    await enterHeader(user, 'Updated');
+    await user.keyboard('{ArrowRight}');
+    expect(endInsetOf('Status')).toBe('calc(var(--data-grid-trailing-size) + 160px)');
+    expect(endInsetOf('Updated')).toBe('calc(var(--data-grid-trailing-size) + 0px)');
+    // The columns that scroll are not pinned, whatever their neighbours do.
+    expect(startInsetOf('Category')).toBe('');
+    expect(endInsetOf('Category')).toBe('');
   });
 
   it('stops at the bounds', async () => {
@@ -392,6 +480,70 @@ describe('resizing with the pointer', () => {
     fireEvent.pointerCancel(separator, { pointerId: 7 });
     expect(separator).toHaveAttribute('aria-valuenow', '180');
     expect(onColumnLayoutChange).not.toHaveBeenCalled();
+  });
+
+  it('Escape during a drag that started on a flexible column gives its rendered width again', () => {
+    stubHeaderWidths({ Name: 143.6 });
+    renderGrid();
+    const separator = separatorOf('Name');
+    expect(separator).toHaveAttribute('aria-valuenow', '144');
+
+    drag(separator, 300, [350]);
+    expect(separator).toHaveAttribute('aria-valuenow', '194');
+    fireEvent.keyDown(separator, { key: 'Escape' });
+    // The drag was the column's first width; cancelling it gives the column back to its content.
+    expect(headerOf('Name').style.inlineSize).toBe('');
+    expect(separator).toHaveAttribute('aria-valuenow', '144');
+    expect(separator).toHaveAttribute('aria-valuetext', '144 pixels');
+  });
+
+  it('a drag whose release never arrives ends when the pointer capture is lost', () => {
+    const onColumnLayoutChange = vi.fn();
+    renderGrid({ onColumnLayoutChange });
+    const separator = separatorOf('SKU');
+
+    drag(separator, 500, [560]);
+    fireEvent.lostPointerCapture(separator, { pointerId: 7 });
+    // What the pointer made stays, reported as a release reports it.
+    expect(separator).toHaveAttribute('aria-valuenow', '240');
+    expect(onColumnLayoutChange).toHaveBeenCalledTimes(1);
+    expect(lastReportedLayout(onColumnLayoutChange).widths).toEqual({ sku: 240 });
+
+    // The pointer moving about with no button down changes nothing...
+    fireEvent.pointerMove(separator, { clientX: 700, pointerId: 7 });
+    expect(separator).toHaveAttribute('aria-valuenow', '240');
+    // ...and the next press is a drag of its own.
+    drag(separator, 500, [510]);
+    expect(separator).toHaveAttribute('aria-valuenow', '250');
+    fireEvent.pointerUp(separator, { clientX: 510, pointerId: 7 });
+    expect(onColumnLayoutChange).toHaveBeenCalledTimes(2);
+    expect(lastReportedLayout(onColumnLayoutChange).widths).toEqual({ sku: 250 });
+  });
+
+  it('the capture a release loses afterwards reports nothing more', () => {
+    const onColumnLayoutChange = vi.fn();
+    renderGrid({ onColumnLayoutChange });
+    const separator = separatorOf('SKU');
+    drag(separator, 500, [560]);
+    fireEvent.pointerUp(separator, { clientX: 560, pointerId: 7 });
+    fireEvent.lostPointerCapture(separator, { pointerId: 7 });
+    expect(onColumnLayoutChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('only swallows the click a release brings: a click that never comes leaves the sort alone', async () => {
+    const onColumnLayoutChange = vi.fn();
+    renderGrid({ onColumnLayoutChange });
+    const header = headerOf('SKU');
+    const separator = separatorOf('SKU');
+
+    // A release after a real drag with no click following it, as when it is let go off the grid.
+    drag(separator, 500, [560]);
+    fireEvent.pointerUp(separator, { clientX: 560, pointerId: 7 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // The next click, whenever it comes, is the user's and sorts.
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
   });
 
   it('a resize never sorts', async () => {

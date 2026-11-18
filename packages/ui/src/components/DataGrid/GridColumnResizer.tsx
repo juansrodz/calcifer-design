@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import styles from './DataGrid.module.css';
 import type { DataGridLabels } from './labels';
 
@@ -38,15 +38,16 @@ function isRightToLeft(element: HTMLElement): boolean {
 export interface GridColumnResizerProps {
   columnName: string;
   /**
-   * The column's width in CSS pixels, which is the handle's value: for a column that sizes to its
-   * content, the grid's default size, until the handle takes focus.
+   * The column's width in CSS pixels, which is the handle's value; `null` for a column that sizes
+   * to its content, whose value is the width it is rendered at.
    */
-  width: number;
+  width: number | null;
   minWidth: number;
   maxWidth: number;
   /**
    * The width a change starts from: the column's own when it has one, else the width it is
-   * rendered at, which the change then freezes.
+   * rendered at, which the change then freezes. Called after every render of a column that sizes
+   * to its content, to give the handle its value.
    */
   measure: () => number;
   /**
@@ -80,21 +81,34 @@ export function GridColumnResizer({
 }: GridColumnResizerProps) {
   const dragRef = useRef<Drag | null>(null);
   // A column that sizes to its content has no width of its own to be the handle's value, so the
-  // handle reads the rendered one when it takes focus. Any change makes the column's own width the
-  // value again, and so does leaving the handle.
-  const [renderedWidth, setRenderedWidth] = useState<number | null>(null);
-  const valueNow =
-    renderedWidth === null ? width : Math.min(maxWidth, Math.max(minWidth, renderedWidth));
-
-  const resize = (nextWidth: number | null, report: boolean) => {
-    setRenderedWidth(null);
-    onResize(nextWidth, report);
+  // handle holds the width it is rendered at: read after every render (the layout, the columns
+  // beside it or its content may have changed it) and when the handle takes focus (the page may
+  // have). Before it is read, 0. An effect, not a layout effect: the header cell's ref, which
+  // `measure` reads, is set only after its children's layout effects have run.
+  const [renderedWidth, setRenderedWidth] = useState(0);
+  const readRenderedWidth = () => {
+    if (width === null) setRenderedWidth(measure());
   };
+  useEffect(() => {
+    // The width the browser laid the column out at is not known to the render: reading it is this
+    // effect's whole purpose, and it renders again only when the width is not the one held.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    readRenderedWidth();
+  });
+  const valueNow = width ?? Math.min(maxWidth, Math.max(minWidth, renderedWidth));
 
   const cancelDrag = (drag: Drag) => {
     dragRef.current = null;
     // Nothing was reported while it moved, so setting it back leaves nothing to report.
-    if (drag.width !== null) resize(drag.restoreWidth, false);
+    if (drag.width !== null) onResize(drag.restoreWidth, false);
+  };
+
+  /** The pointer is done with the handle: the width it made stays, and is reported. */
+  const endDrag = (drag: Drag, ownerDocument: Document) => {
+    dragRef.current = null;
+    if (drag.width === null) return;
+    onResize(drag.width, true);
+    swallowNextClick(ownerDocument);
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
@@ -119,16 +133,25 @@ export function GridColumnResizer({
     // A press that has not moved leaves the column as it is: a flexible one is not frozen yet.
     if (drag.width === null && event.clientX === drag.startX) return;
     drag.width = Math.round(drag.startWidth + (event.clientX - drag.startX) * drag.sign);
-    resize(drag.width, false);
+    onResize(drag.width, false);
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
-    if (drag === null || event.pointerId !== drag.pointerId) return;
-    dragRef.current = null;
-    if (drag.width === null) return;
-    resize(drag.width, true);
-    swallowNextClick(event.currentTarget.ownerDocument);
+    if (drag !== null && event.pointerId === drag.pointerId) {
+      endDrag(drag, event.currentTarget.ownerDocument);
+    }
+  };
+
+  // A release always loses the capture too, after its own event has ended the drag. A capture
+  // lost with the drag still on, such as when the handle moves in the page, is the end of it: with
+  // no pointer events to follow, the drag would otherwise go on resizing with the button up and
+  // refuse the next press.
+  const handleLostPointerCapture = (event: PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (drag !== null && event.pointerId === drag.pointerId) {
+      endDrag(drag, event.currentTarget.ownerDocument);
+    }
   };
 
   const handlePointerCancel = (event: PointerEvent<HTMLElement>) => {
@@ -147,7 +170,7 @@ export function GridColumnResizer({
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Home') {
       event.preventDefault();
-      resize(null, true);
+      onResize(null, true);
       return;
     }
     const step = event.shiftKey ? shiftKeyStep : keyStep;
@@ -164,7 +187,7 @@ export function GridColumnResizer({
     const startWidth = measure();
     const nextWidth = Math.min(maxWidth, Math.max(minWidth, startWidth + change));
     // At a bound a key that pushes on gives the column no width of its own.
-    if (nextWidth !== startWidth) resize(nextWidth, true);
+    if (nextWidth !== startWidth) onResize(nextWidth, true);
   };
 
   return (
@@ -184,12 +207,12 @@ export function GridColumnResizer({
       className={styles.resizeHandle}
       // A press on a header control is not a press on the header: the sort leaves it alone.
       data-header-control=""
-      onFocus={() => setRenderedWidth(measure())}
-      onBlur={() => setRenderedWidth(null)}
+      onFocus={readRenderedWidth}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onLostPointerCapture={handleLostPointerCapture}
       onKeyDown={handleKeyDown}
     />
   );

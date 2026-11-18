@@ -101,7 +101,7 @@ export function GridHeaderCell<Row extends RowData>({
       {resize ? (
         <GridColumnResizer
           columnName={columnNameOf(column.columnDef as DataGridColumnDef<Row>)}
-          width={column.getSize()}
+          width={width}
           minWidth={column.columnDef.minSize ?? minColumnWidth}
           maxWidth={column.columnDef.maxSize ?? maxColumnWidth}
           // A fixed column's width is its own; the rendered width is a flexible column's.
