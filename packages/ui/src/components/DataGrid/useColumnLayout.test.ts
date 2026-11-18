@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { createDataGridColumnHelper } from './columns';
+import { createDataGridColumnHelper, type DataGridColumnDef } from './columns';
+import { columnIdOf } from './query';
 import type { DataGridColumnLayout } from './types';
 import { useColumnLayout } from './useColumnLayout';
 
@@ -23,6 +24,11 @@ const columns = columnHelper.columns([
   columnHelper.accessor('locked', { header: 'Locked', enableHiding: false }),
   columnHelper.accessor('pinned', { header: 'Pinned', pin: 'start' }),
 ]);
+
+interface HookProps {
+  handler: (layout: DataGridColumnLayout) => void;
+  currentColumns: DataGridColumnDef<PartRow>[];
+}
 
 function renderLayout(
   initialColumnLayout?: Partial<DataGridColumnLayout>,
@@ -157,5 +163,30 @@ describe('useColumnLayout', () => {
     });
     expect(onColumnLayoutChange).toHaveBeenCalledTimes(3);
     expect(onColumnLayoutChange).toHaveBeenLastCalledWith(result.current.layout);
+  });
+
+  it('reports to the newest handler and holds to the newest columns from a setter bound once', () => {
+    const firstHandler = vi.fn();
+    const secondHandler = vi.fn();
+    const narrowerColumns: DataGridColumnDef<PartRow>[] = columns.map((column) =>
+      columnIdOf(column) === 'alpha' ? { ...column, maxSize: 90 } : column,
+    );
+    const initialProps: HookProps = { handler: firstHandler, currentColumns: columns };
+    const { result, rerender } = renderHook(
+      (props: HookProps) =>
+        useColumnLayout({ columns: props.currentColumns, onColumnLayoutChange: props.handler }),
+      { initialProps },
+    );
+    // A setter taken at the first render, as a drag handler bound once keeps it.
+    const { setWidth } = result.current;
+    rerender({ handler: secondHandler, currentColumns: narrowerColumns });
+
+    act(() => setWidth('alpha', 500));
+    expect(firstHandler).not.toHaveBeenCalled();
+    expect(secondHandler).toHaveBeenCalledTimes(1);
+    expect(secondHandler).toHaveBeenLastCalledWith(
+      expect.objectContaining({ widths: { alpha: 90 } }),
+    );
+    expect(result.current.layout.widths).toEqual({ alpha: 90 });
   });
 });

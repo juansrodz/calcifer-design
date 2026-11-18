@@ -126,6 +126,10 @@ describe('isFixedColumn', () => {
     expect(isFixedColumn(sizedColumn, emptyLayout)).toBe(true);
   });
 
+  it('is true for a pinned column, with no width or size of its own', () => {
+    expect(isFixedColumn(qtyColumn, emptyLayout)).toBe(true);
+  });
+
   it('is false otherwise', () => {
     expect(isFixedColumn(skuColumn, emptyLayout)).toBe(false);
     expect(isFixedColumn(skuColumn, { ...emptyLayout, widths: { name: 120 } })).toBe(false);

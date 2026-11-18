@@ -67,7 +67,8 @@ export interface DataGridColumnOptions<Row extends RowData> {
   /**
    * Keeps the column at the start or end of every row, in definition order, whatever the user
    * does: start-pinned columns follow the checkbox and expand columns, end-pinned ones precede the
-   * row actions column. A pinned column cannot be moved.
+   * row actions column. A pinned column cannot be moved, and its width is always set: the width
+   * the user gave it, else its `size`, else 150px.
    */
   pin?: 'start' | 'end';
 }

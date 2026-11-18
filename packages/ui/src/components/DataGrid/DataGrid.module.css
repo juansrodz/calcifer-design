@@ -76,11 +76,47 @@
   max-height: none;
 }
 
+/*
+ * The widths of the checkbox, expand and row actions columns, and the room they leave at the
+ * table's ends for the pinned columns: the checkbox and expand columns at the start, the row
+ * actions column at the end. Every pinned cell adds its own offset to them in a calc(), so with no
+ * such column they are 0px, not 0.
+ */
 .table {
+  --data-grid-select-size: calc(var(--space-2) * 5);
+  --data-grid-expand-size: calc(var(--space-5) + var(--space-1));
+  --data-grid-actions-size: calc(var(--space-5) * 3);
+  --data-grid-leading-size: 0px;
+  --data-grid-trailing-size: 0px;
+
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* The grid marks which of those columns it renders; the start's room is the checkbox column's, the
+   expand column's, or both. */
+.table[data-select-column] {
+  --data-grid-leading-size: var(--data-grid-select-size);
+}
+
+.table[data-expand-column] {
+  --data-grid-leading-size: var(--data-grid-expand-size);
+}
+
+.table[data-select-column][data-expand-column] {
+  --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+}
+
+.table[data-actions-column] {
+  --data-grid-trailing-size: var(--data-grid-actions-size);
+}
+
+/* Once every visible column has a width of its own, the table is as wide as they add up to, so the
+   widths are exact; one column that sizes to its content keeps the table as wide as its card. */
+.table[data-max-content] {
+  width: max-content;
 }
 
 /* The band stays in place while the body scrolls and follows it sideways. It sticks 1px above the
@@ -284,6 +320,15 @@
     outline-width: var(--focus-ring-width);
     outline-offset: calc(var(--focus-ring-width) * -1);
   }
+
+  /* A pinned cell is sticky and opaque, so it paints over the row's outline wherever it sits: it
+     draws the outline for its own part of the row. */
+  .row[data-highlighted] .cell.pinnedCell,
+  .row[aria-selected='true'] .cell.pinnedCell {
+    outline-style: solid;
+    outline-width: var(--focus-ring-width);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
 }
 
 /*
@@ -373,13 +418,35 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   }
 }
 
+/*
+ * An app-pinned column (`pin` on its definition) wears the pinned classes above for the sticky
+ * position, the surface and the tints, then holds data: padded and aligned as an unpinned column's
+ * cells are. Its offsets are inline styles, from the room the checkbox, expand and row actions
+ * columns and the pinned columns before it leave. Where the column is the first or last in the row
+ * it keeps the card's inset, as an unpinned one does.
+ */
+.headerCell.pinnedHeader.columnPinned,
+.filterCell.pinnedFilter.columnPinned,
+.cell.pinnedCell.columnPinned {
+  padding-inline: var(--space-3);
+  text-align: start;
+}
+
+:is(.headerCell.pinnedHeader, .filterCell.pinnedFilter, .cell.pinnedCell).columnPinned:first-child {
+  padding-inline-start: var(--space-5);
+}
+
+:is(.headerCell.pinnedHeader, .filterCell.pinnedFilter, .cell.pinnedCell).columnPinned:last-child {
+  padding-inline-end: var(--space-5);
+}
+
 /* The checkbox column: 2.5rem (about 40px), first at the start. */
 .headerCell.selectHeader,
 .cell.selectCell {
   inset-inline-start: 0;
-  width: calc(var(--space-2) * 5);
-  min-width: calc(var(--space-2) * 5);
-  max-width: calc(var(--space-2) * 5);
+  width: var(--data-grid-select-size);
+  min-width: var(--data-grid-select-size);
+  max-width: var(--data-grid-select-size);
 }
 
 /*
@@ -398,14 +465,14 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 .headerCell.expandHeader,
 .cell.expandCell {
   inset-inline-start: 0;
-  width: calc(var(--space-5) + var(--space-1));
-  min-width: calc(var(--space-5) + var(--space-1));
-  max-width: calc(var(--space-5) + var(--space-1));
+  width: var(--data-grid-expand-size);
+  min-width: var(--data-grid-expand-size);
+  max-width: var(--data-grid-expand-size);
 }
 
 .selectHeader + .expandHeader,
 .selectCell + .expandCell {
-  inset-inline-start: calc(var(--space-2) * 5);
+  inset-inline-start: var(--data-grid-select-size);
 }
 
 /* The strip's cells under the checkbox and expand columns, which take their width from the header
@@ -415,7 +482,7 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 .leadingFilter + .leadingFilter {
-  inset-inline-start: calc(var(--space-2) * 5);
+  inset-inline-start: var(--data-grid-select-size);
 }
 
 .expandButton {
@@ -474,9 +541,9 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 .filterCell.actionsFilter,
 .cell.actionsCell {
   inset-inline-end: 0;
-  width: calc(var(--space-5) * 3);
-  min-width: calc(var(--space-5) * 3);
-  max-width: calc(var(--space-5) * 3);
+  width: var(--data-grid-actions-size);
+  min-width: var(--data-grid-actions-size);
+  max-width: var(--data-grid-actions-size);
 }
 
 .cell.actionsCell::before {
@@ -569,8 +636,10 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   padding-block: var(--space-2);
 }
 
-/* The zero maximum lets the ellipsis cut a cell; the minimum width above still holds. */
-.table[data-density='compact'] .cell:not(.pinnedCell) {
+/* The zero maximum lets the ellipsis cut a cell; the minimum width above still holds. An app's
+   pinned column holds data too, unlike the controls' pinned cells. */
+.table[data-density='compact'] .cell:not(.pinnedCell),
+.table[data-density='compact'] .cell.columnPinned {
   max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -11,6 +11,7 @@ import {
   inventoryColumns,
   makeFileRows,
   makeInventoryRows,
+  pinnedInventoryColumns,
   type FileRow,
   type InventoryRow,
 } from './fixtures';
@@ -149,6 +150,36 @@ export const RowActions: Story = {
       </Button>
     ),
   },
+};
+
+const pinnedRows = makeInventoryRows(10);
+
+export const PinnedColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Twelve columns in a card too narrow for them. SKU is pinned to the start and Status to the end, past the checkbox and row actions columns, and stay in view while the rest scroll sideways. A pinned column is always fixed: SKU has a size, Status takes 150px.',
+      },
+    },
+  },
+  render: () => (
+    <div style={{ maxInlineSize: '40rem' }}>
+      <DataGrid<InventoryRow>
+        gridId="inventory-pinned-story"
+        heading="Inventory with pinned columns"
+        rows={pinnedRows}
+        columns={pinnedInventoryColumns}
+        getRowId={(row) => row.id}
+        selectionMode="multiple"
+        renderRowActions={(row) => (
+          <Button size="sm" variant="ghost" aria-label={`Edit ${row.name}`}>
+            Edit
+          </Button>
+        )}
+      />
+    </div>
+  ),
 };
 
 function InventoryDetails({ row }: { row: InventoryRow }) {

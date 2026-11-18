@@ -1,6 +1,7 @@
 import type { Header, RowData } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import a11yStyles from '../../styles/a11y.module.css';
+import type { ColumnPlacement } from './columnLayout';
 import type { DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';
@@ -28,6 +29,8 @@ export interface GridHeaderRowActions {
 
 export interface GridHeaderRowProps<Row extends RowData> {
   headers: Header<DataGridFeatures, Row, unknown>[];
+  /** Each visible column's width and pinned place, by column id. */
+  columnPlacements: ReadonlyMap<string, ColumnPlacement>;
   columnCount: number;
   /** The columns the grid renders before the row's own cells. */
   columnOffset: number;
@@ -48,6 +51,7 @@ export interface GridHeaderRowProps<Row extends RowData> {
  */
 export function GridHeaderRow<Row extends RowData>({
   headers,
+  columnPlacements,
   columnCount,
   columnOffset,
   sortable,
@@ -92,6 +96,8 @@ export function GridHeaderRow<Row extends RowData>({
           header={header}
           sortable={sortable}
           ariaColIndex={columnIndex + 1 + columnOffset}
+          width={columnPlacements.get(header.column.id)?.width ?? null}
+          pinned={columnPlacements.get(header.column.id)?.pinned ?? null}
           cellProps={getCellProps(0, columnIndex + columnOffset)}
         />
       ))}

@@ -1,5 +1,5 @@
 import { createDataGridColumnHelper } from './columns';
-import { createQueryMatcher } from './query';
+import { columnIdOf, createQueryMatcher } from './query';
 import type { DataGridQuery } from './types';
 
 export type InventoryStatus = 'in stock' | 'low' | 'out';
@@ -111,6 +111,58 @@ export const filterableInventoryColumns = columnHelper.columns([
   }),
   columnHelper.accessor('updated', { header: 'Updated', searchable: false }),
 ]);
+
+const supplierNames: [string, ...string[]] = ['Northline', 'Harbour & Co', 'Tessel', 'Ardent'];
+const stockNotes: [string, ...string[]] = [
+  '',
+  'Count each quarter',
+  'Check before shipping',
+  'Backordered',
+];
+
+/** The row's place in `makeInventoryRows`, which its SKU carries: what the extra columns derive from. */
+function positionOf(row: InventoryRow): number {
+  return Number(row.sku.slice('SKU-'.length)) - 1000;
+}
+
+/**
+ * The inventory columns and five more, twelve in all, wider than a card: Supplier, Unit cost,
+ * Reorder level, Bin and Notes read from the row's position, so the rows keep their shape.
+ */
+export const wideInventoryColumns = columnHelper.columns([
+  ...inventoryColumns,
+  columnHelper.accessor((row) => cycleThrough(supplierNames, positionOf(row)), {
+    id: 'supplier',
+    header: 'Supplier',
+  }),
+  columnHelper.accessor((row) => ((positionOf(row) * 7) % 40) / 4 + 1.25, {
+    id: 'unitCost',
+    header: 'Unit cost',
+    cell: (context) => context.getValue().toFixed(2),
+  }),
+  columnHelper.accessor((row) => 20 + ((positionOf(row) * 13) % 50), {
+    id: 'reorderLevel',
+    header: 'Reorder level',
+  }),
+  columnHelper.accessor((row) => `B${(positionOf(row) % 9) + 1}-${(positionOf(row) % 4) + 1}`, {
+    id: 'bin',
+    header: 'Bin',
+  }),
+  columnHelper.accessor((row) => cycleThrough(stockNotes, positionOf(row)), {
+    id: 'notes',
+    header: 'Notes',
+  }),
+]);
+
+/** The wide columns with SKU pinned to the start, 120px wide, and Status to the end. */
+export const pinnedInventoryColumns = columnHelper.columns(
+  wideInventoryColumns.map((column) => {
+    const columnId = columnIdOf(column);
+    if (columnId === 'sku') return { ...column, pin: 'start' as const, size: 120 };
+    if (columnId === 'status') return { ...column, pin: 'end' as const };
+    return column;
+  }),
+);
 
 export interface MockInventoryServerOptions {
   /** How many rows the server holds. */

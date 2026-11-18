@@ -1,4 +1,5 @@
 import { flexRender, type Header, type RowData } from '@tanstack/react-table';
+import { cellStyleOf, type PinnedPlacement } from './columnLayout';
 import type { DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import type { GridCellProps } from './useGridKeyboard';
@@ -11,6 +12,10 @@ export interface GridHeaderCellProps<Row extends RowData> {
   sortable: boolean;
   /** Counted from 1 across every rendered column. */
   ariaColIndex: number;
+  /** The column's exact width in CSS pixels; `null` when it sizes to its content. */
+  width: number | null;
+  /** Where the column sticks while the grid scrolls sideways; `null` when it scrolls. */
+  pinned: PinnedPlacement | null;
   cellProps: GridCellProps;
 }
 
@@ -23,6 +28,8 @@ export function GridHeaderCell<Row extends RowData>({
   header,
   sortable,
   ariaColIndex,
+  width,
+  pinned,
   cellProps,
 }: GridHeaderCellProps<Row>) {
   const sortApplies = header.column.getCanSort();
@@ -31,7 +38,12 @@ export function GridHeaderCell<Row extends RowData>({
   return (
     <th
       scope="col"
-      className={styles.headerCell}
+      className={
+        pinned
+          ? `${styles.headerCell} ${styles.pinnedHeader} ${styles.columnPinned}`
+          : styles.headerCell
+      }
+      style={cellStyleOf(width, pinned)}
       aria-colindex={ariaColIndex}
       aria-sort={sortDirection ? ariaSortByDirection[sortDirection] : undefined}
       data-sortable={canSort ? '' : undefined}

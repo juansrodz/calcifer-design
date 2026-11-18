@@ -1,6 +1,8 @@
 import { composeStories } from '@storybook/react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installElementSize } from '../../../test/elementSize';
 import { createDataGridColumnHelper } from './columns';
@@ -13,7 +15,7 @@ import {
   type InventoryRow,
 } from './fixtures';
 
-const { Basic } = composeStories(stories);
+const { Basic, PinnedColumns } = composeStories(stories);
 
 type GridProps = React.ComponentProps<typeof DataGrid<InventoryRow>>;
 
@@ -207,5 +209,307 @@ describe('column layout', () => {
     await user.keyboard('{End}');
     expect(document.activeElement).toBe(screen.getByRole('columnheader', { name: 'Updated' }));
     expect(document.activeElement).toHaveAttribute('aria-colindex', '6');
+  });
+});
+
+describe('widths and pinning', () => {
+  const widthProperties = ['inlineSize', 'minInlineSize', 'maxInlineSize'] as const;
+
+  /** The inline size, minimum and maximum a cell's style gives it. */
+  function widthStylesOf(element: HTMLElement): string[] {
+    return widthProperties.map((property) => element.style[property]);
+  }
+
+  const sizedColumns = columnHelper.columns([
+    columnHelper.accessor('sku', { header: 'SKU', size: 180 }),
+    columnHelper.accessor('name', { header: 'Name' }),
+  ]);
+
+  it('gives a fixed column its exact width and a flexible one none', () => {
+    renderGrid({ columns: sizedColumns });
+    expect(widthStylesOf(screen.getByRole('columnheader', { name: 'SKU' }))).toEqual([
+      '180px',
+      '180px',
+      '180px',
+    ]);
+    expect(widthStylesOf(screen.getByRole('columnheader', { name: 'Name' }))).toEqual(['', '', '']);
+    // Only the header cell carries the width: it sets the column's width for the body cells too.
+    for (const cell of screen.getAllByRole('gridcell')) expect(cell).not.toHaveAttribute('style');
+  });
+
+  it("uses the layout width over the definition's size", () => {
+    renderGrid({ columns: sizedColumns, initialColumnLayout: { widths: { sku: 222 } } });
+    expect(widthStylesOf(screen.getByRole('columnheader', { name: 'SKU' }))).toEqual([
+      '222px',
+      '222px',
+      '222px',
+    ]);
+  });
+
+  it('makes the table max-content once every visible column is fixed', () => {
+    const fixedColumns = columnHelper.columns([
+      columnHelper.accessor('sku', { header: 'SKU', size: 120 }),
+      columnHelper.accessor('name', { header: 'Name', size: 200 }),
+    ]);
+    const { unmount } = renderGrid({ columns: fixedColumns });
+    expect(screen.getByRole('grid')).toHaveAttribute('data-max-content');
+    unmount();
+
+    // One flexible column keeps the table as wide as its card.
+    const { unmount: unmountMixed } = renderGrid({ columns: sizedColumns });
+    expect(screen.getByRole('grid')).not.toHaveAttribute('data-max-content');
+    unmountMixed();
+
+    // Hide the flexible one and every visible column is fixed.
+    const { unmount: unmountHidden } = renderGrid({
+      columns: sizedColumns,
+      initialColumnLayout: { hidden: ['name'] },
+    });
+    expect(screen.getByRole('grid')).toHaveAttribute('data-max-content');
+    unmountHidden();
+
+    // A width the user gave a flexible column fixes it.
+    renderGrid({ columns: sizedColumns, initialColumnLayout: { widths: { name: 240 } } });
+    expect(screen.getByRole('grid')).toHaveAttribute('data-max-content');
+  });
+
+  it('leaves a grid with no sizes and no pins as it was', () => {
+    render(<Basic />);
+    const grid = screen.getByRole('grid');
+    for (const attribute of [
+      'data-max-content',
+      'data-select-column',
+      'data-expand-column',
+      'data-actions-column',
+    ]) {
+      expect(grid).not.toHaveAttribute(attribute);
+    }
+    for (const cell of [
+      ...screen.getAllByRole('columnheader'),
+      ...screen.getAllByRole('gridcell'),
+    ]) {
+      expect(cell).not.toHaveAttribute('style');
+      expect(cell).not.toHaveClass('columnPinned');
+    }
+  });
+
+  it('pins start columns after the checkbox and expand columns, end columns before the actions', () => {
+    render(<PinnedColumns />);
+    const grid = screen.getByRole('grid');
+    expect(grid).toHaveAttribute('data-select-column');
+    expect(grid).toHaveAttribute('data-actions-column');
+    expect(grid).not.toHaveAttribute('data-expand-column');
+
+    // The checkbox column, SKU, the unpinned columns in their order, Status, the actions column.
+    const names = headerNames();
+    expect(names).toHaveLength(14);
+    expect(names.slice(0, 4)).toEqual(['', 'SKU', 'Name', 'Category']);
+    expect(names.slice(-2)).toEqual(['Status', 'Actions']);
+    expect(names.filter((name) => name === 'Status')).toHaveLength(1);
+
+    const skuHeader = screen.getByRole('columnheader', { name: 'SKU' });
+    const statusHeader = screen.getByRole('columnheader', { name: 'Status' });
+    const nameHeader = screen.getByRole('columnheader', { name: 'Name' });
+    for (const header of [skuHeader, statusHeader]) {
+      expect(header).toHaveClass('pinnedHeader', 'columnPinned');
+    }
+    expect(skuHeader.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+    expect(statusHeader.style.insetInlineEnd).toBe('calc(var(--data-grid-trailing-size) + 0px)');
+    // SKU's definition sets its width; Status has none and is held to the pinned default.
+    expect(widthStylesOf(skuHeader)).toEqual(['120px', '120px', '120px']);
+    expect(widthStylesOf(statusHeader)).toEqual(['150px', '150px', '150px']);
+    expect(nameHeader).not.toHaveClass('columnPinned');
+    expect(nameHeader.style.insetInlineStart).toBe('');
+    expect(nameHeader.style.insetInlineEnd).toBe('');
+
+    const firstRowCells = within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole(
+      'gridcell',
+    );
+    expect(firstRowCells).toHaveLength(14);
+    const skuCell = firstRowCells[1] as HTMLElement;
+    const statusCell = firstRowCells[12] as HTMLElement;
+    expect(skuCell).toHaveTextContent('SKU-1000');
+    expect(statusCell).toHaveTextContent('in stock');
+    for (const cell of [skuCell, statusCell]) {
+      expect(cell).toHaveClass('cell', 'pinnedCell', 'columnPinned');
+      expect(cell.style.inlineSize).toBe('');
+    }
+    expect(skuCell.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+    expect(statusCell.style.insetInlineEnd).toBe('calc(var(--data-grid-trailing-size) + 0px)');
+    expect(firstRowCells[2]).not.toHaveClass('columnPinned');
+    // The checkbox and actions cells keep their own pinned classes and nothing more.
+    expect(firstRowCells[0]).toHaveClass('selectCell');
+    expect(firstRowCells[0]).not.toHaveClass('columnPinned');
+    expect(firstRowCells[13]).toHaveClass('actionsCell');
+    expect(firstRowCells[13]).not.toHaveClass('columnPinned');
+  });
+
+  it('offsets each pinned column by the pinned columns before it', () => {
+    const pinnedBothSides = columnHelper.columns([
+      columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 120 }),
+      columnHelper.accessor('name', { header: 'Name', pin: 'start' }),
+      columnHelper.accessor('category', { header: 'Category' }),
+      columnHelper.accessor('status', { header: 'Status', pin: 'end', size: 90 }),
+      columnHelper.accessor('updated', { header: 'Updated', pin: 'end' }),
+    ]);
+    const { unmount } = renderGrid({ columns: pinnedBothSides });
+    const offsetsOf = () =>
+      Object.fromEntries(
+        screen
+          .getAllByRole('columnheader')
+          .map((header) => [
+            header.textContent,
+            header.style.insetInlineStart || header.style.insetInlineEnd,
+          ]),
+      );
+    expect(offsetsOf()).toEqual({
+      SKU: 'calc(var(--data-grid-leading-size) + 0px)',
+      Name: 'calc(var(--data-grid-leading-size) + 120px)',
+      Category: '',
+      Status: 'calc(var(--data-grid-trailing-size) + 150px)',
+      Updated: 'calc(var(--data-grid-trailing-size) + 0px)',
+    });
+    // Every body cell takes the offset of its header.
+    const bodyRow = screen.getAllByRole('row')[1] as HTMLElement;
+    expect(
+      within(bodyRow)
+        .getAllByRole('gridcell')
+        .map((cell) => cell.style.insetInlineStart || cell.style.insetInlineEnd),
+    ).toEqual([
+      'calc(var(--data-grid-leading-size) + 0px)',
+      'calc(var(--data-grid-leading-size) + 120px)',
+      '',
+      'calc(var(--data-grid-trailing-size) + 150px)',
+      'calc(var(--data-grid-trailing-size) + 0px)',
+    ]);
+    unmount();
+
+    // A hidden pinned column leaves no gap behind it.
+    renderGrid({ columns: pinnedBothSides, initialColumnLayout: { hidden: ['sku', 'updated'] } });
+    expect(offsetsOf()).toEqual({
+      Name: 'calc(var(--data-grid-leading-size) + 0px)',
+      Category: '',
+      Status: 'calc(var(--data-grid-trailing-size) + 0px)',
+    });
+  });
+
+  it('pins a column without a size at 150px', () => {
+    renderGrid({
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start' }),
+        columnHelper.accessor('name', { header: 'Name' }),
+      ]),
+    });
+    expect(widthStylesOf(screen.getByRole('columnheader', { name: 'SKU' }))).toEqual([
+      '150px',
+      '150px',
+      '150px',
+    ]);
+  });
+
+  it("pins the filter strip's cells with their columns", async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start', filter: { type: 'text' } }),
+        columnHelper.accessor('name', { header: 'Name', filter: { type: 'text' } }),
+        columnHelper.accessor('status', { header: 'Status', pin: 'end' }),
+      ]),
+    });
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    const stripCells = [...(screen.getAllByRole('row')[1]?.querySelectorAll('td') ?? [])];
+    expect(stripCells).toHaveLength(3);
+    const [skuCell, nameCell, statusCell] = stripCells;
+    expect(skuCell).toHaveClass('filterCell', 'pinnedFilter', 'columnPinned');
+    expect(skuCell?.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+    expect(nameCell).not.toHaveClass('columnPinned');
+    expect(statusCell).toHaveClass('pinnedFilter', 'columnPinned');
+    expect(statusCell?.style.insetInlineEnd).toBe('calc(var(--data-grid-trailing-size) + 0px)');
+  });
+
+  describe('the stylesheet', () => {
+    // jsdom lays nothing out, so what the browser would draw is pinned in the rules themselves.
+    const stylesheet = readFileSync(join(import.meta.dirname, 'DataGrid.module.css'), 'utf8');
+
+    /** The bodies of the blocks whose prelude, whitespace collapsed, is `prelude`. */
+    function blockBodies(source: string, prelude: string): string[] {
+      const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
+      const wanted = prelude.replace(/\s+/g, ' ').trim();
+      const bodies: string[] = [];
+      for (const match of css.matchAll(/([^{}]*)\{/g)) {
+        if (match[1]?.replace(/\s+/g, ' ').trim() !== wanted) continue;
+        const bodyStart = match.index + match[0].length;
+        let depth = 1;
+        let bodyEnd = bodyStart;
+        while (depth > 0 && bodyEnd < css.length) {
+          if (css[bodyEnd] === '{') depth += 1;
+          if (css[bodyEnd] === '}') depth -= 1;
+          bodyEnd += 1;
+        }
+        bodies.push(css.slice(bodyStart, bodyEnd - 1));
+      }
+      return bodies;
+    }
+
+    /** The one block with this prelude; a rule that matches nothing fails rather than skips. */
+    function blockBody(source: string, prelude: string): string {
+      const bodies = blockBodies(source, prelude);
+      expect(bodies, `${prelude} matches ${bodies.length} blocks`).toHaveLength(1);
+      return bodies[0] ?? '';
+    }
+
+    it('declares the sizes pinned columns offset by, set by the columns the table has', () => {
+      const tableBody = blockBody(stylesheet, '.table');
+      expect(tableBody).toContain('--data-grid-leading-size: 0px;');
+      expect(tableBody).toContain('--data-grid-trailing-size: 0px;');
+      expect(blockBody(stylesheet, '.table[data-select-column]')).toContain(
+        '--data-grid-leading-size: var(--data-grid-select-size);',
+      );
+      expect(blockBody(stylesheet, '.table[data-expand-column]')).toContain(
+        '--data-grid-leading-size: var(--data-grid-expand-size);',
+      );
+      expect(blockBody(stylesheet, '.table[data-select-column][data-expand-column]')).toContain(
+        '--data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));',
+      );
+      expect(blockBody(stylesheet, '.table[data-actions-column]')).toContain(
+        '--data-grid-trailing-size: var(--data-grid-actions-size);',
+      );
+    });
+
+    it('sizes the table to its columns once every one of them is fixed', () => {
+      expect(blockBody(stylesheet, '.table[data-max-content]')).toContain('width: max-content;');
+    });
+
+    it('keeps the selected row’s outline visible across pinned cells', () => {
+      const pinnedRules = blockBodies(stylesheet, '@media (forced-colors: active)').flatMap(
+        (body) =>
+          blockBodies(
+            body,
+            ".row[data-highlighted] .cell.pinnedCell, .row[aria-selected='true'] .cell.pinnedCell",
+          ),
+      );
+      expect(pinnedRules).toHaveLength(1);
+      expect(pinnedRules[0]).toContain('outline-style: solid;');
+      expect(pinnedRules[0]).toContain('outline-width: var(--focus-ring-width);');
+      expect(pinnedRules[0]).toContain('outline-offset: calc(var(--focus-ring-width) * -1);');
+    });
+
+    it('keeps an app-pinned data cell to one line in compact density', () => {
+      const compactBody = blockBody(
+        stylesheet,
+        ".table[data-density='compact'] .cell:not(.pinnedCell), .table[data-density='compact'] .cell.columnPinned",
+      );
+      expect(compactBody).toContain('max-width: 0;');
+      expect(compactBody).toContain('text-overflow: ellipsis;');
+    });
+
+    it('pads and aligns an app-pinned cell as a data cell, not as a control cell', () => {
+      const pinnedBody = blockBody(
+        stylesheet,
+        '.headerCell.pinnedHeader.columnPinned, .filterCell.pinnedFilter.columnPinned, .cell.pinnedCell.columnPinned',
+      );
+      expect(pinnedBody).toContain('padding-inline: var(--space-3);');
+      expect(pinnedBody).toContain('text-align: start;');
+    });
   });
 });

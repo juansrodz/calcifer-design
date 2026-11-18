@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
+import { columnPlacementsOf, defaultPinnedColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
@@ -262,6 +263,9 @@ export function DataGrid<Row extends RowData>({
     enableSorting: serverMode ? sortingEnabled : enableSorting,
     enableMultiSort: multiSort,
     defaultColumn: {
+      // The width a pinned column takes when it has no size (the grid reads a width only from a
+      // fixed column, and a pinned one is always fixed).
+      size: defaultPinnedColumnWidth,
       // Cycle ascending, descending, off for every type; TanStack would start numbers descending.
       sortDescFirst: false,
       cell: (context) => (context.column.accessorFn ? formatCellValue(context.getValue()) : null),
@@ -284,6 +288,12 @@ export function DataGrid<Row extends RowData>({
   // then end-pinned. A column's header, filter cell and body cell all follow this order.
   const leafHeaders = table.getHeaderGroups()[0]?.headers ?? [];
   const leafColumns = leafHeaders.map((header) => header.column);
+  // Each visible column's exact width, when it is fixed, and where it sticks, when it is pinned.
+  const columnPlacements = columnPlacementsOf(leafColumns, columns, columnLayout.layout);
+  // Fixed widths are exact only in a table as wide as they add up to.
+  const allColumnsFixed =
+    leafColumns.length > 0 &&
+    [...columnPlacements.values()].every((placement) => placement.width !== null);
   const columnCount = columnOffset + leafColumns.length + (renderRowActions ? 1 : 0);
   // Stable across sorts: TanStack's row index is the row's place in the shown rows.
   const panelIdOf = (row: { index: number }) => `${panelIdPrefix}-detail-${row.index}`;
@@ -522,6 +532,7 @@ export function DataGrid<Row extends RowData>({
         firstEntryRow={headRowCount}
         measureRef={virtualizer.measureElement}
         density={density}
+        columnPlacements={columnPlacements}
         columnOffset={columnOffset}
         highlighted={highlightedId === row.id}
         clickable={rowsClickable}
@@ -680,6 +691,11 @@ export function DataGrid<Row extends RowData>({
           aria-multiselectable={selecting || undefined}
           aria-busy={loading || undefined}
           data-density={density}
+          // The columns set the table's size and the room pinned columns leave at its ends.
+          data-max-content={allColumnsFixed ? '' : undefined}
+          data-select-column={selecting ? '' : undefined}
+          data-expand-column={expanding ? '' : undefined}
+          data-actions-column={renderRowActions ? '' : undefined}
           // The chevron turns with the computed direction, which a stylesheet can set as well.
           data-rtl={rightToLeft ? '' : undefined}
           onPointerDownCapture={forgetKeyboardContextMenu}
@@ -691,6 +707,7 @@ export function DataGrid<Row extends RowData>({
               <GridHeaderRow
                 key={headerGroup.id}
                 headers={headerGroup.headers}
+                columnPlacements={columnPlacements}
                 columnCount={columnCount}
                 columnOffset={columnOffset}
                 sortable={sortingEnabled}
@@ -717,6 +734,7 @@ export function DataGrid<Row extends RowData>({
             {showsFilterStrip ? (
               <GridFilterRow
                 headers={leafHeaders}
+                columnPlacements={columnPlacements}
                 columnCount={columnCount}
                 columnOffset={columnOffset}
                 hasRowActions={renderRowActions !== undefined}

@@ -60,17 +60,21 @@ export function useColumnLayout<Row extends RowData>({
   // The layout `onColumnLayoutChange` last heard of, which a change in progress does not move: the
   // end of a pointer drag reports although the layout already holds the width.
   const reportedLayoutRef = useRef(layout);
+  // The setters are handed out and may be held past a render (a drag handler bound once), so what
+  // they call and normalise against is read at the time, not closed over.
+  const columnsRef = useLatest(columns);
+  const onColumnLayoutChangeRef = useLatest(onColumnLayoutChange);
 
   const update = (change: Partial<DataGridColumnLayout>, report: boolean) => {
     const latestLayout = latestLayoutRef.current;
-    const nextLayout = normaliseColumnLayout({ ...latestLayout, ...change }, columns);
+    const nextLayout = normaliseColumnLayout({ ...latestLayout, ...change }, columnsRef.current);
     if (!isSameColumnLayout(nextLayout, latestLayout)) {
       latestLayoutRef.current = nextLayout;
       setHeldLayout(nextLayout);
     }
     if (report && !isSameColumnLayout(nextLayout, reportedLayoutRef.current)) {
       reportedLayoutRef.current = nextLayout;
-      onColumnLayoutChange?.(nextLayout);
+      onColumnLayoutChangeRef.current?.(nextLayout);
     }
   };
 
