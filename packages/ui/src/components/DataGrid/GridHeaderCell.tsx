@@ -1,5 +1,5 @@
 import { flexRender, type Header, type RowData } from '@tanstack/react-table';
-import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { useId, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { cellStyleOf, type PinnedPlacement } from './columnLayout';
 import type { DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
@@ -64,6 +64,7 @@ export function GridHeaderCell<Row extends RowData>({
   const sortDirection = sortApplies && header.column.getIsSorted();
   const canSort = sortable && sortApplies;
   const placementStyle = cellStyleOf(width, pinned);
+  const labelId = useId();
   return (
     <th
       ref={reorder?.cellRef}
@@ -74,6 +75,8 @@ export function GridHeaderCell<Row extends RowData>({
           : styles.headerCell
       }
       style={reorder?.style ? { ...placementStyle, ...reorder.style } : placementStyle}
+      // A grip's name would join the header's own, which each body cell of the column is read with.
+      aria-labelledby={reorder ? labelId : undefined}
       aria-colindex={ariaColIndex}
       aria-sort={sortDirection ? ariaSortByDirection[sortDirection] : undefined}
       data-sortable={canSort ? '' : undefined}
@@ -89,7 +92,9 @@ export function GridHeaderCell<Row extends RowData>({
       {...cellProps}
     >
       {reorder?.grip}
-      {flexRender(header.column.columnDef.header, header.getContext())}
+      <span id={reorder ? labelId : undefined}>
+        {flexRender(header.column.columnDef.header, header.getContext())}
+      </span>
       {canSort ? (
         <span
           aria-hidden="true"

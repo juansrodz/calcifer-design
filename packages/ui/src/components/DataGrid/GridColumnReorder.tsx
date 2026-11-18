@@ -33,6 +33,12 @@ export interface ReorderableColumn {
   name: string;
 }
 
+/** A column's name with its place among the columns that can move, counted from 1. */
+interface PickedUpColumn extends ReorderableColumn {
+  position: number;
+  count: number;
+}
+
 export type GridColumnReorderLabels = Pick<
   DataGridLabels,
   | 'moveColumnInstructions'
@@ -80,10 +86,14 @@ export function GridColumnReorder({
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const [activeColumnId, setActiveColumnId] = useState<string | null>(null);
+  // The picked-up column, for the copy that follows the drag.
+  const [activeColumn, setActiveColumn] = useState<ReorderableColumn | null>(null);
   // The column place last announced, so that the place a column is picked up from, which dnd-kit
   // reports as the first place it is over, is not announced as a move.
   const announcedOverIdRef = useRef<UniqueIdentifier | null>(null);
+  // The picked-up column's name and place as of the pick-up, for announcing it should it leave
+  // the columns mid-drag (hidden, or the columns changed).
+  const pickedUpRef = useRef<PickedUpColumn | null>(null);
   // What held focus in a column just dropped elsewhere (its grip, as a rule), until the commit
   // that moves the column: moving the cell can take focus from it, and the grid still holds the
   // column's old index. A drop always renders this component again, as it clears the column.
@@ -100,31 +110,52 @@ export function GridColumnReorder({
     onDropFocus(focused);
   });
 
-  const positionOf = (columnId: UniqueIdentifier) =>
-    columns.findIndex((column) => column.id === columnId) + 1;
-  const nameOf = (columnId: UniqueIdentifier) =>
-    columns.find((column) => column.id === columnId)?.name ?? String(columnId);
-  const columnCount = columns.length;
+  /**
+   * A column's name and place among the columns that show now; for the picked-up column once it
+   * has gone from them, its own as of the pick-up; `null` for any other column that has gone.
+   */
+  const placeOf = (columnId: UniqueIdentifier): PickedUpColumn | null => {
+    const index = columns.findIndex((column) => column.id === columnId);
+    const column = columns[index];
+    if (column !== undefined) {
+      return { ...column, position: index + 1, count: columns.length };
+    }
+    const pickedUp = pickedUpRef.current;
+    return pickedUp?.id === columnId ? pickedUp : null;
+  };
   const announcements: Announcements = {
     onDragStart: ({ active }) => {
       announcedOverIdRef.current = active.id;
-      return labels.columnPickedUp(nameOf(active.id), positionOf(active.id), columnCount);
+      const picked = placeOf(active.id);
+      pickedUpRef.current = picked;
+      return picked ? labels.columnPickedUp(picked.name, picked.position, picked.count) : undefined;
     },
     onDragOver: ({ active, over }) => {
       if (over === null || over.id === announcedOverIdRef.current) return undefined;
       announcedOverIdRef.current = over.id;
-      return labels.columnMovedOver(nameOf(active.id), positionOf(over.id), columnCount);
+      const picked = placeOf(active.id);
+      const target = placeOf(over.id);
+      if (picked === null || target === null) return undefined;
+      return labels.columnMovedOver(picked.name, target.position, target.count);
     },
-    onDragEnd: ({ active, over }) =>
-      over === null
-        ? labels.columnMoveCancelled(nameOf(active.id), positionOf(active.id), columnCount)
-        : labels.columnDropped(nameOf(active.id), positionOf(over.id), columnCount),
-    onDragCancel: ({ active }) =>
-      labels.columnMoveCancelled(nameOf(active.id), positionOf(active.id), columnCount),
+    onDragEnd: ({ active, over }) => {
+      const picked = placeOf(active.id);
+      const target = over === null ? null : placeOf(over.id);
+      if (picked === null) return undefined;
+      return target === null
+        ? labels.columnMoveCancelled(picked.name, picked.position, picked.count)
+        : labels.columnDropped(picked.name, target.position, target.count);
+    },
+    onDragCancel: ({ active }) => {
+      const picked = placeOf(active.id);
+      return picked
+        ? labels.columnMoveCancelled(picked.name, picked.position, picked.count)
+        : undefined;
+    },
   };
 
   const handleDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
-    setActiveColumnId(null);
+    setActiveColumn(null);
     if (over === null || over.id === active.id) return;
     // The grip that started the drag, when it still has focus: after a key press on it, or a
     // pointer press in a browser that focuses the buttons it presses.
@@ -146,9 +177,11 @@ export function GridColumnReorder({
         screenReaderInstructions: { draggable: labels.moveColumnInstructions },
         container: portalTarget,
       }}
-      onDragStart={({ active }) => setActiveColumnId(String(active.id))}
+      onDragStart={({ active }) =>
+        setActiveColumn(columns.find((column) => column.id === active.id) ?? null)
+      }
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveColumnId(null)}
+      onDragCancel={() => setActiveColumn(null)}
     >
       <SortableContext
         items={columns.map((column) => column.id)}
@@ -156,12 +189,12 @@ export function GridColumnReorder({
       >
         {children}
       </SortableContext>
-      {activeColumnId !== null && portalTarget !== undefined
+      {activeColumn !== null && portalTarget !== undefined
         ? createPortal(
             <DragOverlay dropAnimation={null}>
               <div className={styles.columnDragCopy} aria-hidden="true">
                 <GripIcon />
-                {nameOf(activeColumnId)}
+                {activeColumn.name}
               </div>
             </DragOverlay>,
             portalTarget,
@@ -193,6 +226,7 @@ export function ReorderableHeaderCell<Row extends RowData>({
   const {
     role: _role,
     tabIndex: _tabIndex,
+    // Untranslated English ("sortable") no label covers, which would replace "button" (R10).
     'aria-roledescription': _roleDescription,
     ...gripAttributes
   } = attributes;
@@ -209,16 +243,26 @@ export function ReorderableHeaderCell<Row extends RowData>({
         aria-label={gripLabel}
         {...gripAttributes}
         {...listeners}
-        onKeyDown={(event) => {
-          // dnd-kit hears a picked-up column's keys on the document, after the cell has had
-          // them; claimed here, Escape cancels the move instead of leaving the cell as well.
-          if (isDragging && event.key === 'Escape') event.preventDefault();
-          listeners?.onKeyDown?.(event);
-        }}
       >
         <GripIcon />
       </button>
     ),
   };
-  return <GridHeaderCell {...cellProps} reorder={reorder} />;
+  const { onKeyDown: handleCellKeyDown } = cellProps.cellProps;
+  return (
+    <GridHeaderCell
+      {...cellProps}
+      cellProps={{
+        ...cellProps.cellProps,
+        onKeyDown: (event) => {
+          // dnd-kit hears a picked-up column's keys on the document, after the cell has had them.
+          // Claimed first, from any of the cell's controls, Escape cancels the move and does not
+          // also leave the cell.
+          if (isSorting && event.key === 'Escape') event.preventDefault();
+          handleCellKeyDown(event);
+        },
+      }}
+      reorder={reorder}
+    />
+  );
 }
