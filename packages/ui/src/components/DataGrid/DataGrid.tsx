@@ -16,6 +16,7 @@ import { LiveRegion } from '../LiveRegion/LiveRegion';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
+import { columnListItemsOf } from './GridColumnList';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
 import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
@@ -100,6 +101,7 @@ export function DataGrid<Row extends RowData>({
   enableFilters = true,
   enableSorting = true,
   multiSort = false,
+  enableColumnHiding = false,
   density = 'comfortable',
   maxHeight,
   fill = false,
@@ -285,15 +287,27 @@ export function DataGrid<Row extends RowData>({
   const leafHeaders = table.getHeaderGroups()[0]?.headers ?? [];
   const leafColumns = leafHeaders.map((header) => header.column);
   const columnCount = columnOffset + leafColumns.length + (renderRowActions ? 1 : 0);
+  // Every column hidden. A grid given no columns at all is not this: it has nothing to show again.
+  const noColumns = leafColumns.length === 0 && columns.length > 0;
   // Stable across sorts: TanStack's row index is the row's place in the shown rows.
   const panelIdOf = (row: { index: number }) => `${panelIdPrefix}-detail-${row.index}`;
-  // A failed first page is the error row alone, with no 'no rows' message beside it.
-  const showsLoadError = serverMode && loadError !== undefined && !loading;
+  // A failed first page is the error row alone, with no 'no rows' message beside it. With every
+  // column hidden the state row is alone as well, and the error row returns with a column.
+  const showsLoadError = serverMode && loadError !== undefined && !loading && !noColumns;
   let stateKind: GridStateKind | null = null;
   if (loading) stateKind = 'loading';
+  else if (noColumns) stateKind = 'noColumns';
   else if (entries.length === 0 && !showsLoadError) {
     stateKind = gridQuery.activeCount > 0 ? 'filteredEmpty' : 'empty';
   }
+  // The Columns popover's list, and the all-hidden state's.
+  const columnListItems = columnListItemsOf(columns, columnLayout.layout);
+  const columnList = {
+    columns: columnListItems,
+    onVisibleChange: (columnIds: string[], visible: boolean) =>
+      columnLayout.setHidden(columnIds, !visible),
+    labels: resolvedLabels,
+  };
   const rowHeight = estimatedRowHeight[density];
   const rowsPerViewport = Math.max(1, Math.floor((viewportHeight - headerHeight) / rowHeight));
   const rowsClickable = Boolean(onRowClick || highlightOnClick);
@@ -421,6 +435,16 @@ export function DataGrid<Row extends RowData>({
       const range = virtualizer.range;
       return range ? Math.max(1, range.endIndex - range.startIndex + 1) : rowsPerViewport;
     },
+  });
+  // Showing a column from the all-hidden state's list takes the list away with the focus in it,
+  // which would go to the page. When it has gone nowhere else, the grid's tab stop takes it.
+  const hadNoColumnsRef = useRef(false);
+  useLayoutEffect(() => {
+    const hadNoColumns = hadNoColumnsRef.current;
+    hadNoColumnsRef.current = noColumns;
+    if (hadNoColumns && !noColumns && document.activeElement === document.body) {
+      keyboard.gridRef.current?.querySelector<HTMLElement>('thead [data-focused]')?.focus();
+    }
   });
   const focusedEntryIndex = keyboard.focusedCell.rowIndex - headRowCount;
   const pinnedIndexes = useMemo(
@@ -597,7 +621,9 @@ export function DataGrid<Row extends RowData>({
   // One region that is always mounted: a live region announces reliably only when its text
   // changes, not when it appears with its text. Each state kind is named after its label. A state's
   // message takes the place of the result count.
-  const stateLabel = stateKind ? resolvedLabels[stateKind] : '';
+  let stateLabel = '';
+  if (stateKind === 'noColumns') stateLabel = resolvedLabels.noVisibleColumns;
+  else if (stateKind) stateLabel = resolvedLabels[stateKind];
   // The app's own content in place of an empty state's message, and the filtered one's button.
   let stateReplacement: ReactNode;
   let clearFiltersButton: GridStateRowProps['clearFilters'];
@@ -662,6 +688,18 @@ export function DataGrid<Row extends RowData>({
         matchModeLabel={resolvedLabels.matchMode}
         matchAllLabel={resolvedLabels.matchAll}
         matchAnyLabel={resolvedLabels.matchAny}
+        columnsPopover={
+          enableColumnHiding
+            ? {
+                buttonLabel: resolvedLabels.columns,
+                heading: resolvedLabels.columnsHeading(
+                  columnListItems.filter((item) => item.visible).length,
+                  columnListItems.length,
+                ),
+                list: columnList,
+              }
+            : undefined
+        }
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
       <div
@@ -735,6 +773,7 @@ export function DataGrid<Row extends RowData>({
                 clearFilters={clearFiltersButton}
                 // Under an h2 card heading; under a deeper one, the empty state's deepest level.
                 headingLevel={headingLevel === 2 ? 3 : 4}
+                columnList={enableColumnHiding ? columnList : undefined}
                 columnCount={columnCount}
                 firstEntryRow={headRowCount}
               />

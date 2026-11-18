@@ -83,6 +83,18 @@ describe('normaliseColumnLayout', () => {
     ).toEqual({ order: ['qty', 'sku', 'name'], hidden: ['sku'], widths: {} });
   });
 
+  it('keeps hidden in definition order, whatever order it was given in', () => {
+    const columns = [skuColumn, nameColumn, plainQtyColumn];
+    expect(normaliseColumnLayout({ hidden: ['qty', 'sku'] }, columns).hidden).toEqual([
+      'sku',
+      'qty',
+    ]);
+    // Even where the layout's own order puts the later column first.
+    expect(
+      normaliseColumnLayout({ order: ['qty', 'sku'], hidden: ['qty', 'sku'] }, columns).hidden,
+    ).toEqual(['sku', 'qty']);
+  });
+
   it("clamps widths to the column's bounds", () => {
     const columns = [skuColumn, nameColumn, plainQtyColumn];
     expect(normaliseColumnLayout({ widths: { sku: 10, name: 5000 } }, columns).widths).toEqual({
@@ -133,6 +145,13 @@ describe('isFixedColumn', () => {
 });
 
 describe('isSameColumnLayout', () => {
+  it('finds two layouts with the same columns hidden the same, whichever hid them first', () => {
+    const columns = [skuColumn, nameColumn, plainQtyColumn];
+    const hidSkuFirst = normaliseColumnLayout({ hidden: ['sku', 'qty'] }, columns);
+    const hidQtyFirst = normaliseColumnLayout({ hidden: ['qty', 'sku'] }, columns);
+    expect(isSameColumnLayout(hidSkuFirst, hidQtyFirst)).toBe(true);
+  });
+
   it('compares order, hidden and widths value for value', () => {
     const layout = { order: ['alpha', 'bravo'], hidden: ['bravo'], widths: { alpha: 100 } };
     expect(

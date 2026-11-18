@@ -21,6 +21,20 @@ export interface DataGridLabels {
   filterSelectedCount: (count: number) => string;
   /** A choice filter's list when what is typed matches no option. */
   filterNoOptions: string;
+  /** The Columns button's name, which is pressed while its popover is open. */
+  columns: string;
+  /** The Columns popover's heading, which names it: the columns shown of every column. */
+  columnsHeading: (visible: number, total: number) => string;
+  /** The column list's search field, which shows from 10 columns up. */
+  findColumn: string;
+  /** The column list when what is typed matches no column. */
+  noColumnsFound: string;
+  /** Ends the column list: shows every column that can be hidden. */
+  showAllColumns: string;
+  /** Ends the column list: hides every column that can be hidden. */
+  hideAllColumns: string;
+  /** The body's message when every column is hidden; the grid announces it. */
+  noVisibleColumns: string;
   rowCount: (count: number) => string;
   loadedRowCount: (loaded: number, total: number) => string;
   /** Client mode while filters or search are active: the rows shown of every row. */
@@ -62,6 +76,14 @@ export const defaultDataGridLabels: DataGridLabels = {
   filterAll: 'All',
   filterSelectedCount: (count) => `${numberFormat.format(count)} selected`,
   filterNoOptions: 'No matching options',
+  columns: 'Columns',
+  columnsHeading: (visible, total) =>
+    `Columns, ${numberFormat.format(visible)} of ${numberFormat.format(total)} shown`,
+  findColumn: 'Find a column',
+  noColumnsFound: 'No matching columns',
+  showAllColumns: 'Show all',
+  hideAllColumns: 'Hide all',
+  noVisibleColumns: 'All columns are hidden.',
   rowCount: (count) => `${numberFormat.format(count)} ${count === 1 ? 'row' : 'rows'}`,
   loadedRowCount: (loaded, total) =>
     `Showing ${numberFormat.format(loaded)} of ${numberFormat.format(total)} rows`,

@@ -19,7 +19,7 @@ export type DataGridRowEvent = MouseEvent<HTMLElement> | KeyboardEvent<HTMLEleme
 /**
  * How the user has laid out the columns, by column id. `order` holds the unpinned columns, hidden
  * ones included, in the order they show; `widths` the widths in CSS pixels the user has set; and
- * `hidden` the columns they have hidden.
+ * `hidden` the columns they have hidden, in the order the columns are defined.
  */
 export interface DataGridColumnLayout {
   order: string[];
@@ -134,6 +134,16 @@ export interface DataGridProps<Row extends RowData> {
   enableFilters?: boolean;
   enableSorting?: boolean;
   multiSort?: boolean;
+  /**
+   * Adds the Columns button to the toolbar, after the filters button. It opens a list with a
+   * checkbox for every column, in the order the columns show, to hide and show them; a column with
+   * `enableHiding: false` is checked and cannot be unchecked. From 10 columns the list has a search
+   * field, and it ends with Show all and Hide all. Hiding changes only what shows: the filters,
+   * sort and search of a hidden column still apply, and the filters button still counts them.
+   * Hiding every column leaves a message and the list in the body, to bring columns back.
+   * Reports through `onColumnLayoutChange`.
+   */
+  enableColumnHiding?: boolean;
   loading?: boolean;
   /**
    * Replaces the default empty message. The grid announces `labels.empty` when it is empty, not
