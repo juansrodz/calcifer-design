@@ -559,10 +559,11 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 /* Header and strip cells are positioned for their hairlines, so without a z-index the later ones
-   would paint over a pinned one as the columns pass under it. */
+   would paint over a pinned one as the columns pass under it. A picked-up column's header is
+   raised to 1 over the headers sliding aside for it; the pinned ones sit above that too. */
 .headerCell.pinnedHeader,
 .filterCell.pinnedFilter {
-  z-index: 1;
+  z-index: 2;
   background: var(--color-surface-1);
 }
 

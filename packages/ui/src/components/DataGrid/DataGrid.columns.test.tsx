@@ -575,6 +575,21 @@ describe('widths and pinning', () => {
       );
     });
 
+    it('slides a picked-up column’s header under the pinned headers, above its neighbours', () => {
+      // The picked-up header is raised over the headers that slide aside for it; a pinned header
+      // must stay above it too, or a header moved toward the start paints over a pinned one.
+      const zIndexOf = (prelude: string) =>
+        Number(
+          blockBodies(stylesheet, prelude)
+            .join('')
+            .match(/z-index: (\d+);/)?.[1],
+        );
+      const draggedLayer = zIndexOf('.headerCell[data-dragging]');
+      const pinnedLayer = zIndexOf('.headerCell.pinnedHeader, .filterCell.pinnedFilter');
+      expect(draggedLayer).toBeGreaterThan(0);
+      expect(pinnedLayer).toBeGreaterThan(draggedLayer);
+    });
+
     it('sizes the table to its columns once every one of them is fixed', () => {
       expect(blockBody(stylesheet, '.table[data-max-content]')).toContain('width: max-content;');
     });
