@@ -24,7 +24,7 @@ export function clampColumnWidth<Row extends RowData>(
  * A full layout from a partial one, keeping only what can apply: unknown ids are dropped; `order`
  * keeps only unpinned columns, each once, and the unpinned columns it leaves out follow in
  * definition order; widths are finite and held within the column's bounds; `hidden` drops columns
- * that cannot be hidden.
+ * that cannot be hidden and lists the rest in definition order.
  */
 export function normaliseColumnLayout<Row extends RowData>(
   layout: Partial<DataGridColumnLayout> | undefined,
@@ -47,14 +47,12 @@ export function normaliseColumnLayout<Row extends RowData>(
   }
   for (const columnId of columnsById.keys()) orderColumn(columnId);
 
-  const hidden = [
-    ...new Set(
-      (layout?.hidden ?? []).filter((columnId) => {
-        const column = columnsById.get(columnId);
-        return column !== undefined && column.enableHiding !== false;
-      }),
-    ),
-  ];
+  // In definition order, so that two layouts that hide the same columns are the same layout
+  // whichever the user hid first.
+  const hiddenIds = new Set(layout?.hidden);
+  const hidden = [...columnsById]
+    .filter(([columnId, column]) => hiddenIds.has(columnId) && column.enableHiding !== false)
+    .map(([columnId]) => columnId);
 
   const widths: Record<string, number> = {};
   for (const [columnId, width] of Object.entries(layout?.widths ?? {})) {

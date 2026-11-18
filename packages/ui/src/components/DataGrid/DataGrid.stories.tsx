@@ -12,6 +12,7 @@ import {
   makeFileRows,
   makeInventoryRows,
   pinnedInventoryColumns,
+  wideInventoryColumns,
   type FileRow,
   type InventoryRow,
 } from './fixtures';
@@ -295,6 +296,39 @@ export const Search: Story = {
       selectionMode="multiple"
       enableSearch
       maxHeight="25rem"
+    />
+  ),
+};
+
+export const ColumnHiding: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The Columns button lists every column with a checkbox: uncheck one to hide it, check it to bring it back. Hiding changes only what shows: a filter or sort on a hidden column still applies.',
+      },
+    },
+  },
+  args: { heading: 'Inventory with hideable columns', enableColumnHiding: true },
+};
+
+export const ManyColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list.',
+      },
+    },
+  },
+  render: () => (
+    <DataGrid<InventoryRow>
+      gridId="inventory-many-columns-story"
+      heading="Inventory with many columns"
+      rows={makeInventoryRows(10)}
+      columns={wideInventoryColumns}
+      getRowId={(row) => row.id}
+      enableColumnHiding
     />
   ),
 };

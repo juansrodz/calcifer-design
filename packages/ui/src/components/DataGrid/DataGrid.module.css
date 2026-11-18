@@ -692,6 +692,58 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   --empty-state-heading-size: var(--text-lg);
 }
 
+/* Every column hidden: the message, and the column list under it, centred in the body. */
+.noColumns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/*
+ * The column list, the Columns popover's content and the all-hidden state's: the search field, the
+ * boxes in a scrolling list, the no-match message and Show all and Hide all. The popover's own
+ * surface sets its width; in the body the list takes the room its names need.
+ */
+.columnList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-inline-size: 100%;
+  text-align: start;
+}
+
+.columnListItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-block-size: calc(var(--space-10) * 2);
+  margin: 0;
+
+  /* Room for the boxes' focus rings, which the scrolling clip would cut at the edges. */
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Always rendered, so that it can announce; it takes room only while it says something. */
+.columnListEmpty {
+  margin: 0;
+}
+
+.columnListEmpty:not(:empty) {
+  padding: var(--space-2) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.columnListActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .spacerCell {
   padding: 0;
   border: 0;

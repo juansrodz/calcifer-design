@@ -13,6 +13,11 @@ export interface InventoryRow {
   quantity: number;
   status: InventoryStatus;
   updated: string;
+  supplier: string;
+  unitCost: number;
+  reorderLevel: number;
+  bin: string;
+  notes: string;
 }
 
 const itemNames: [string, ...string[]] = [
@@ -30,6 +35,8 @@ const itemNames: [string, ...string[]] = [
 const categories: [string, ...string[]] = ['Fasteners', 'Packaging', 'Safety', 'Tools'];
 const locations: [string, ...string[]] = ['A-01', 'A-02', 'B-04', 'B-07', 'C-12', 'D-03'];
 const statuses: [InventoryStatus, ...InventoryStatus[]] = ['in stock', 'in stock', 'low', 'out'];
+const suppliers: [string, ...string[]] = ['Harbor Supply', 'Northline', 'Acme Fixings'];
+const notes: [string, ...string[]] = ['', 'Reorder soon', '', 'Fragile', 'Counted in October'];
 
 function cycleThrough<Item>(items: readonly [Item, ...Item[]], index: number): Item {
   return items[index % items.length] ?? items[0];
@@ -51,6 +58,11 @@ export function makeInventoryRows(count: number): InventoryRow[] {
       quantity: status === 'out' ? 0 : ((index * 37) % 240) + 5,
       status,
       updated: `2026-10-${String(day).padStart(2, '0')}`,
+      supplier: cycleThrough(suppliers, index * 5),
+      unitCost: ((index * 53) % 400) + 3,
+      reorderLevel: ((index * 11) % 40) + 10,
+      bin: `B${String(((index * 7) % 30) + 1).padStart(2, '0')}`,
+      notes: cycleThrough(notes, index * 3),
     };
   });
 }
@@ -88,6 +100,16 @@ export const inventoryColumns = columnHelper.columns([
   columnHelper.accessor('updated', { header: 'Updated' }),
 ]);
 
+/** The inventory columns and five more, twelve in all: enough for the column list's search. */
+export const wideInventoryColumns = columnHelper.columns([
+  ...inventoryColumns,
+  columnHelper.accessor('supplier', { header: 'Supplier' }),
+  columnHelper.accessor('unitCost', { header: 'Unit cost' }),
+  columnHelper.accessor('reorderLevel', { header: 'Reorder level' }),
+  columnHelper.accessor('bin', { header: 'Bin' }),
+  columnHelper.accessor('notes', { header: 'Notes' }),
+]);
+
 const categoryOptions = categories.map((category) => ({ value: category, label: category }));
 const statusOptions = [
   { value: 'in stock', label: 'In stock' },
@@ -110,48 +132,6 @@ export const filterableInventoryColumns = columnHelper.columns([
     filter: { type: 'select', options: statusOptions },
   }),
   columnHelper.accessor('updated', { header: 'Updated', searchable: false }),
-]);
-
-const supplierNames: [string, ...string[]] = ['Northline', 'Harbour & Co', 'Tessel', 'Ardent'];
-const stockNotes: [string, ...string[]] = [
-  '',
-  'Count each quarter',
-  'Check before shipping',
-  'Backordered',
-];
-
-/** The row's place in `makeInventoryRows`, which its SKU carries: what the extra columns derive from. */
-function positionOf(row: InventoryRow): number {
-  return Number(row.sku.slice('SKU-'.length)) - 1000;
-}
-
-/**
- * The inventory columns and five more, twelve in all, wider than a card: Supplier, Unit cost,
- * Reorder level, Bin and Notes read from the row's position, so the rows keep their shape.
- */
-export const wideInventoryColumns = columnHelper.columns([
-  ...inventoryColumns,
-  columnHelper.accessor((row) => cycleThrough(supplierNames, positionOf(row)), {
-    id: 'supplier',
-    header: 'Supplier',
-  }),
-  columnHelper.accessor((row) => ((positionOf(row) * 7) % 40) / 4 + 1.25, {
-    id: 'unitCost',
-    header: 'Unit cost',
-    cell: (context) => context.getValue().toFixed(2),
-  }),
-  columnHelper.accessor((row) => 20 + ((positionOf(row) * 13) % 50), {
-    id: 'reorderLevel',
-    header: 'Reorder level',
-  }),
-  columnHelper.accessor((row) => `B${(positionOf(row) % 9) + 1}-${(positionOf(row) % 4) + 1}`, {
-    id: 'bin',
-    header: 'Bin',
-  }),
-  columnHelper.accessor((row) => cycleThrough(stockNotes, positionOf(row)), {
-    id: 'notes',
-    header: 'Notes',
-  }),
 ]);
 
 /** The wide columns with SKU pinned to the start, 120px wide, and Status to the end. */

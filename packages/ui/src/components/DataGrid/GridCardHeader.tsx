@@ -1,12 +1,15 @@
 import type { RowData } from '@tanstack/react-table';
-import { useLayoutEffect, useRef, type ElementType, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ElementType, type ReactNode } from 'react';
+import { ColumnsIcon } from '../../icons/ColumnsIcon';
 import { FilterIcon } from '../../icons/FilterIcon';
 import { RefreshIcon } from '../../icons/RefreshIcon';
 import { SearchIcon } from '../../icons/SearchIcon';
 import { IconButton } from '../IconButton/IconButton';
+import { Popover } from '../Popover/Popover';
 import { Segmented } from '../Segmented/Segmented';
 import { Toolbar, ToolbarButton } from '../Toolbar/Toolbar';
 import styles from './DataGrid.module.css';
+import { GridColumnList, type GridColumnListProps } from './GridColumnList';
 import { GridSearch } from './GridSearch';
 import type { DataGridProps, DataGridQuery } from './types';
 
@@ -25,6 +28,14 @@ export interface GridCardHeaderSearch {
   onSearchChange: (term: string) => void;
   /** Focus moved into the field. */
   onFieldFocus: () => void;
+}
+
+export interface GridCardHeaderColumns {
+  /** The Columns button's name; the button is pressed while the popover is open. */
+  buttonLabel: string;
+  /** The popover's heading, with the counts of columns shown. */
+  heading: string;
+  list: GridColumnListProps;
 }
 
 export interface GridCardHeaderProps {
@@ -53,12 +64,15 @@ export interface GridCardHeaderProps {
   matchModeLabel: string;
   matchAllLabel: string;
   matchAnyLabel: string;
+  /** Gives the toolbar its Columns button and popover, after the filters button. Left out, none. */
+  columnsPopover?: GridCardHeaderColumns;
 }
 
 /**
  * The card's heading, with the search field while it shows, the toolbar (search, match mode, the
- * filters button, refresh) and the consumer's actions beside it. Opening the search moves focus into
- * its field; Escape there, once it is empty, closes it and returns focus to the search button.
+ * filters button, the Columns button, refresh) and the consumer's actions beside it. Opening the
+ * search moves focus into its field; Escape there, once it is empty, closes it and returns focus
+ * to the search button.
  */
 export function GridCardHeader({
   heading,
@@ -80,10 +94,15 @@ export function GridCardHeader({
   matchModeLabel,
   matchAllLabel,
   matchAnyLabel,
+  columnsPopover,
 }: GridCardHeaderProps) {
   const HeadingTag: ElementType = `h${headingLevel}`;
   const hasToolbar =
-    search !== undefined || onToggleFilters !== undefined || onRefresh !== undefined;
+    search !== undefined ||
+    onToggleFilters !== undefined ||
+    columnsPopover !== undefined ||
+    onRefresh !== undefined;
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const clusterRef = useRef<HTMLDivElement>(null);
   // Where focus goes once the search field has opened or closed: the field or the search button
   // exists only after the render the press asked for.
@@ -157,6 +176,31 @@ export function GridCardHeader({
                     </IconButton>
                   }
                 />
+              ) : null}
+              {columnsPopover ? (
+                <Popover
+                  open={columnsOpen}
+                  onOpenChange={setColumnsOpen}
+                  heading={columnsPopover.heading}
+                  // One level below the card's heading, as the filtered-empty state's is.
+                  headingLevel={headingLevel === 2 ? 3 : 4}
+                  align="end"
+                  trigger={
+                    <ToolbarButton
+                      render={
+                        <IconButton
+                          label={columnsPopover.buttonLabel}
+                          size="sm"
+                          pressed={columnsOpen}
+                        >
+                          <ColumnsIcon />
+                        </IconButton>
+                      }
+                    />
+                  }
+                >
+                  <GridColumnList {...columnsPopover.list} />
+                </Popover>
               ) : null}
               {onRefresh ? (
                 <ToolbarButton
