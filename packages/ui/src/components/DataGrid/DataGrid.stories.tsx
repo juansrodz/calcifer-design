@@ -160,12 +160,12 @@ export const PinnedColumns: Story = {
     docs: {
       description: {
         story:
-          'Twelve columns in a card too narrow for them. SKU is pinned to the start and Status to the end, past the checkbox and row actions columns, and stay in view while the rest scroll sideways. A pinned column is always fixed: SKU has a size, Status takes 150px.',
+          'Twelve columns in a card too narrow for them. SKU is pinned to the start and Status to the end, past the checkbox and row actions columns, and stay in view while the rest scroll sideways. A pinned column is always fixed: SKU has a size, Status takes 150px. In a view where the pinned columns, with the checkbox and row actions columns, would take more than half the width (a phone), SKU and Status scroll with the rest.',
       },
     },
   },
   render: () => (
-    <div style={{ maxInlineSize: '40rem' }}>
+    <div style={{ maxInlineSize: '56rem' }}>
       <DataGrid<InventoryRow>
         gridId="inventory-pinned-story"
         heading="Inventory with pinned columns"

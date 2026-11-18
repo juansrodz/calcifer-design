@@ -68,7 +68,15 @@ export interface DataGridColumnOptions<Row extends RowData> {
    * Keeps the column at the start or end of every row, in definition order, whatever the user
    * does: start-pinned columns follow the checkbox and expand columns, end-pinned ones precede the
    * row actions column. A pinned column cannot be moved, and its width is always set: the width
-   * the user gave it, else its `size`, else 150px.
+   * the user gave it, else its `size`, else 150px. When every visible column has a fixed width
+   * (a `size`, a pin or a width the user set), the table is as wide as its columns, and the header
+   * band, an open detail panel and the empty, loading and error rows end at the table's width
+   * rather than the card's.
+   *
+   * On a narrow view the pinned columns let go: once the pinned columns' widths, with the
+   * checkbox, expand and row actions columns', pass half the scroll area's visible width, they stop
+   * sticking and scroll with the rest, still first (start) or last (end). The checkbox, expand and
+   * row actions columns keep sticking. The pinned columns stick again once the view has room.
    */
   pin?: 'start' | 'end';
 }

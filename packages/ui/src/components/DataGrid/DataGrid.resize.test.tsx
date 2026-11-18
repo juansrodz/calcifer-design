@@ -278,6 +278,13 @@ describe('column resizing', () => {
   });
 
   it("moves the next pinned column when a pinned column's width changes", async () => {
+    // 510px of pinned columns, and more as they widen, stick only in a view over twice as wide.
+    restoreElementSize();
+    restoreElementSize = installElementSize({
+      viewportHeight: 400,
+      rowHeight: 40,
+      viewportWidth: 1280,
+    });
     const user = userEvent.setup();
     renderGrid({
       columns: columnHelper.columns([

@@ -109,8 +109,8 @@ export function GridHeaderRow<Row extends RowData>({
         : undefined,
       cellProps: getCellProps(0, columnIndex + columnOffset),
     };
-    // Pinned columns keep their place.
-    return reorder && cellProps.pinned === null ? (
+    // Pinned columns keep their place, stuck or released.
+    return reorder && !header.column.getIsPinned() ? (
       <ReorderableHeaderCell
         key={header.id}
         gripLabel={reorder.labels.moveColumn(nameOf(header))}
@@ -152,7 +152,7 @@ export function GridHeaderRow<Row extends RowData>({
       {reorder ? (
         <GridColumnReorder
           columns={headers
-            .filter((header) => !columnPlacements.get(header.column.id)?.pinned)
+            .filter((header) => !header.column.getIsPinned())
             .map((header) => ({ id: header.column.id, name: nameOf(header) }))}
           onMove={reorder.onMove}
           onDropFocus={reorder.onDropFocus}

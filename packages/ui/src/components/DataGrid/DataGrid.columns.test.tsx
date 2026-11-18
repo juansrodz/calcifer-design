@@ -353,6 +353,13 @@ describe('widths and pinning', () => {
       columnHelper.accessor('status', { header: 'Status', pin: 'end', size: 90 }),
       columnHelper.accessor('updated', { header: 'Updated', pin: 'end' }),
     ]);
+    // 510px of pinned columns stick only in a view more than twice as wide.
+    restoreElementSize();
+    restoreElementSize = installElementSize({
+      viewportHeight: 400,
+      rowHeight: 40,
+      viewportWidth: 1280,
+    });
     const { unmount } = renderGrid({ columns: pinnedBothSides });
     const offsetsOf = () =>
       Object.fromEntries(
@@ -466,6 +473,122 @@ describe('widths and pinning', () => {
     expect(stylesheet.replace(/\s+/g, ' ')).toContain(
       '.table[data-select-column][data-expand-column] { --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size)); }',
     );
+  });
+
+  describe('in a narrow view', () => {
+    /**
+     * The element size stub with a scroll area `viewportWidth` wide, where the checkbox header is
+     * 40px wide and the row actions header 72px, as the stylesheet lays them out.
+     */
+    function installView(viewportWidth: number) {
+      restoreElementSize();
+      const restoreSize = installElementSize({ viewportHeight: 400, rowHeight: 40, viewportWidth });
+      const elementPrototype = HTMLElement.prototype;
+      const measureOther = elementPrototype.getBoundingClientRect;
+      elementPrototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLElement) {
+        const builtInWidth = this.classList.contains('selectHeader')
+          ? 40
+          : this.classList.contains('actionsHeader')
+            ? 72
+            : null;
+        if (builtInWidth === null) return measureOther.call(this);
+        return { ...measureOther.call(this), width: builtInWidth, right: builtInWidth };
+      };
+      restoreElementSize = () => {
+        elementPrototype.getBoundingClientRect = measureOther;
+        restoreSize();
+      };
+    }
+
+    /** SKU's and Status's header and first-row cells, and the checkbox and actions cells. */
+    function pinnedStoryCells() {
+      const firstRowCells = within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole(
+        'gridcell',
+      );
+      return {
+        appPinned: [
+          screen.getByRole('columnheader', { name: 'SKU' }),
+          screen.getByRole('columnheader', { name: 'Status' }),
+          firstRowCells[1] as HTMLElement,
+          firstRowCells[12] as HTMLElement,
+        ],
+        builtIn: [
+          screen.getAllByRole('columnheader')[0] as HTMLElement,
+          screen.getByRole('columnheader', { name: 'Actions' }),
+          firstRowCells[0] as HTMLElement,
+          firstRowCells[13] as HTMLElement,
+        ],
+      };
+    }
+
+    it('releases the app-pinned columns once they and the built-in ones pass half the view', () => {
+      // SKU 120 and Status 150 with the checkbox's 40 and the actions' 72: 382px, over 600's half.
+      // SKU and Status alone (270) would fit: the built-in columns count.
+      installView(600);
+      render(<PinnedColumns />);
+      const { appPinned, builtIn } = pinnedStoryCells();
+      for (const cell of appPinned) {
+        expect(cell).not.toHaveClass('pinnedHeader');
+        expect(cell).not.toHaveClass('pinnedCell');
+        expect(cell).not.toHaveClass('columnPinned');
+        expect(cell.style.insetInlineStart).toBe('');
+        expect(cell.style.insetInlineEnd).toBe('');
+      }
+      // They keep their places and their widths.
+      expect(headerNames().slice(0, 2)).toEqual(['', 'SKU']);
+      expect(headerNames().slice(-2)).toEqual(['Status', 'Actions']);
+      expect(widthStylesOf(appPinned[0] as HTMLElement)).toEqual(['120px', '120px', '120px']);
+      // The checkbox and actions columns keep sticking.
+      expect(builtIn[0]).toHaveClass('pinnedHeader', 'selectHeader');
+      expect(builtIn[1]).toHaveClass('pinnedHeader', 'actionsHeader');
+      expect(builtIn[2]).toHaveClass('pinnedCell', 'selectCell');
+      expect(builtIn[3]).toHaveClass('pinnedCell', 'actionsCell');
+    });
+
+    it('keeps the app-pinned columns stuck in a view more than twice as wide as all pinned columns', () => {
+      installView(800);
+      render(<PinnedColumns />);
+      const { appPinned } = pinnedStoryCells();
+      expect(appPinned[0]).toHaveClass('pinnedHeader', 'columnPinned');
+      expect(appPinned[1]).toHaveClass('pinnedHeader', 'columnPinned');
+      expect(appPinned[2]).toHaveClass('pinnedCell', 'columnPinned');
+      expect(appPinned[3]).toHaveClass('pinnedCell', 'columnPinned');
+      expect(appPinned[0]?.style.insetInlineStart).toBe(
+        'calc(var(--data-grid-leading-size) + 0px)',
+      );
+      expect(appPinned[3]?.style.insetInlineEnd).toBe('calc(var(--data-grid-trailing-size) + 0px)');
+    });
+
+    it('pins the columns again once hiding one leaves them room, and never gives them a grip', async () => {
+      // SKU 120 and Status 150 in a 500px view: 270 is over its half; SKU alone is not.
+      installView(500);
+      const user = userEvent.setup();
+      renderGrid({
+        enableColumnHiding: true,
+        enableColumnReordering: true,
+        columns: columnHelper.columns([
+          columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 120 }),
+          columnHelper.accessor('name', { header: 'Name' }),
+          columnHelper.accessor('category', { header: 'Category' }),
+          columnHelper.accessor('status', { header: 'Status', pin: 'end' }),
+        ]),
+      });
+      const skuHeader = screen.getByRole('columnheader', { name: 'SKU' });
+      expect(skuHeader).not.toHaveClass('columnPinned');
+      expect(skuHeader.style.insetInlineStart).toBe('');
+      // Released, a pinned column still cannot move.
+      expect(screen.queryByRole('button', { name: 'Move SKU' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Move Status' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Move Name' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Columns' }));
+      const popup = await screen.findByRole('dialog', { name: /^Columns, / });
+      await user.click(within(popup).getByRole('checkbox', { name: 'Status' }));
+
+      expect(skuHeader).toHaveClass('pinnedHeader', 'columnPinned');
+      expect(skuHeader.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+      expect(screen.queryByRole('button', { name: 'Move SKU' })).not.toBeInTheDocument();
+    });
   });
 
   it('has no max-content table while every column is hidden, and has one again once one shows', async () => {

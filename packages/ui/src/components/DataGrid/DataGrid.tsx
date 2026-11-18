@@ -18,6 +18,7 @@ import {
   defaultPinnedColumnWidth,
   maxColumnWidth,
   minColumnWidth,
+  pinnedColumnsWidthOf,
 } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import styles from './DataGrid.module.css';
@@ -287,7 +288,6 @@ export function DataGrid<Row extends RowData>({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
-  const { viewportHeight, headerHeight, rightToLeft } = useGridMetrics(scrollRef, headRef);
   const tableRows = table.getRowModel().rows;
   const entries = useGridEntries(tableRows, expansion.expandedIds, (row) =>
     isExpandable(row.original),
@@ -301,8 +301,19 @@ export function DataGrid<Row extends RowData>({
   // then end-pinned. A column's header, filter cell and body cell all follow this order.
   const leafHeaders = table.getHeaderGroups()[0]?.headers ?? [];
   const leafColumns = leafHeaders.map((header) => header.column);
-  // Each visible column's exact width, when it is fixed, and where it sticks, when it is pinned.
-  const columnPlacements = columnPlacementsOf(leafColumns, columns, columnLayout.layout);
+  const { viewportHeight, headerHeight, rightToLeft, pinnedColumnsReleased } = useGridMetrics(
+    scrollRef,
+    headRef,
+    pinnedColumnsWidthOf(leafColumns),
+  );
+  // Each visible column's exact width, when it is fixed, and where it sticks, when it is pinned
+  // and the pinned columns leave the view room enough.
+  const columnPlacements = columnPlacementsOf(
+    leafColumns,
+    columns,
+    columnLayout.layout,
+    pinnedColumnsReleased,
+  );
   // Fixed widths are exact only in a table as wide as they add up to.
   const allColumnsFixed =
     leafColumns.length > 0 &&

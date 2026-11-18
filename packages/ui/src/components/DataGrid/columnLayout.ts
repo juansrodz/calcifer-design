@@ -92,6 +92,10 @@ export interface PinnedPlacement {
 export interface ColumnPlacement {
   /** The width in CSS pixels when the column is fixed; `null` when it sizes to its content. */
   width: number | null;
+  /**
+   * Where the column sticks; `null` when it scrolls, as an unpinned column does and as a pinned one
+   * does once the pinned columns are released.
+   */
   pinned: PinnedPlacement | null;
 }
 
@@ -101,12 +105,14 @@ export interface ColumnPlacement {
  * not fixed) `defaultPinnedColumnWidth`, which the grid gives TanStack as its default size. They are
  * the widths TanStack sums for `getStart` and `getAfter`, so a pinned column's offset is exactly the
  * room the pinned columns before it take. Fixed is read from `definitions`, not from the column's
- * own `columnDef`, which TanStack fills with a default `size` for every column.
+ * own `columnDef`, which TanStack fills with a default `size` for every column. With
+ * `pinnedColumnsReleased`, no column sticks: the pinned columns keep their places and widths.
  */
 export function columnPlacementsOf<Row extends RowData>(
   visibleColumns: readonly Column<DataGridFeatures, Row, unknown>[],
   definitions: readonly DataGridColumnDef<Row, unknown>[],
   layout: DataGridColumnLayout,
+  pinnedColumnsReleased = false,
 ): Map<string, ColumnPlacement> {
   const definitionsById = new Map<string, DataGridColumnDef<Row, unknown>>();
   for (const definition of definitions) {
@@ -118,7 +124,7 @@ export function columnPlacementsOf<Row extends RowData>(
   const placements = new Map<string, ColumnPlacement>();
   for (const column of visibleColumns) {
     const definition = definitionsById.get(column.id);
-    const side = column.getIsPinned();
+    const side = pinnedColumnsReleased ? false : column.getIsPinned();
     placements.set(column.id, {
       width: definition && isFixedColumn(definition, layout) ? column.getSize() : null,
       pinned: side
@@ -127,6 +133,17 @@ export function columnPlacementsOf<Row extends RowData>(
     });
   }
   return placements;
+}
+
+/** The widths of the visible app-pinned columns, added up: the room they take while they stick. */
+export function pinnedColumnsWidthOf<Row extends RowData>(
+  visibleColumns: readonly Column<DataGridFeatures, Row, unknown>[],
+): number {
+  let width = 0;
+  for (const column of visibleColumns) {
+    if (column.getIsPinned()) width += column.getSize();
+  }
+  return width;
 }
 
 /**
