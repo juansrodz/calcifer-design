@@ -449,3 +449,22 @@ readers", "Releases" item 3, "Done for each release".
       live 0.9.x Storybook; in forced colours the selected outline crosses pinned cells and the grip,
       handle and overlay copy are visible. Screenshots go in the plan's workspace.
 - [ ] **Step 6: Commit** `chore(ui): DataGrid release 3 exports, changeset and stories`.
+
+## Errata (execution, 2026-11-18)
+
+What the build changed from this plan, for the next reader. The SDD ledger held each as a ruling.
+
+1. `useColumnLayout().moveColumn(columnId, overColumnId)` replaces `moveColumn(columnId, toIndex)`: an arrayMove over the full `order`, so hidden ids keep their slots (dnd-kit hands both ids).
+2. Task 4's `ManyColumns` started with hiding only; Tasks 3 and 5 added resizing and reordering to it. Task 4's focus test goes back into the grid with Tab, not Shift+Tab (the toolbar comes first).
+3. The build ran in two parallel lanes on the user's ask (Tasks 2 → 3 on one branch, Tasks 4 and then 5 on another), joined by two reviewed merge commits.
+4. `GridColumnResizer` takes `width: number | null` (null for a flexible column, whose rendered width it measures) and `userWidth` (so a cancelled drag restores the exact layout); `GridHeaderCell` takes `width`, `pinned`, `resize` and `reorder`; one label wrapper carries the id the header's `aria-labelledby` points at when resizing or reordering is on.
+5. `useGridKeyboard` gained `holdCellOf` (head rows only), which re-anchors the roving position after a column moves.
+6. A click on any control inside a header (an app's own button, the grip, the handle) does not sort; a plain header click does.
+7. Every column hidden: `aria-colcount` is 1 (the state cell), not 0.
+8. App-pinned columns stop sticking (render in place, still first or last) when app-pinned plus built-in pinned widths exceed half the scroll area's visible width; the checkbox, expand and actions columns keep sticking.
+9. The dragged header copy subtracts its containing block's offset (a transformed host) and moves sideways only.
+10. With every visible column fixed, the header band, an open detail panel and the state rows end at the table's width (documented, accepted).
+11. New files beyond the File Structure: `columnStyle.ts` (cell styles and placements), `useColumnControls.ts` (the column list and popover wiring), `packages/ui/test/headerRects.ts` (the jsdom header geometry stub); `columnsById` is exported from `query.ts` and shared.
+12. dnd-kit (about 18 KB min+gz) loads with every DataGrid, reordering on or not; a lazy boundary is to be decided before release 4.
+13. The README ui row is unchanged: it lists runtime exports, and this release adds only the `DataGridColumnLayout` type.
+14. Main was ui 0.10.0 when the branch was cut. Before the pull request the branch was rebased onto ui 0.17.0 (main dee5b5e, 2026-12-08), so this release is ui 0.18.0. The rebase met the enableFilters and result announcement work from 0.11.0: a state's message (now including `noVisibleColumns`) still takes the place of the result count in the live region.
