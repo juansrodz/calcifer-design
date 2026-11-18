@@ -271,7 +271,7 @@ export function GridColumnReorder({
  */
 export function ReorderableHeaderCell<Row extends RowData>({
   gripLabel,
-  ...cellProps
+  ...headerProps
 }: Omit<GridHeaderCellProps<Row>, 'reorder'> & { gripLabel: string }) {
   const {
     attributes,
@@ -281,7 +281,7 @@ export function ReorderableHeaderCell<Row extends RowData>({
     transform,
     isDragging,
     isSorting,
-  } = useSortable({ id: cellProps.header.column.id, transition: null });
+  } = useSortable({ id: headerProps.header.column.id, transition: null });
   const {
     role: _role,
     tabIndex: _tabIndex,
@@ -307,12 +307,12 @@ export function ReorderableHeaderCell<Row extends RowData>({
       </button>
     ),
   };
-  const { onKeyDown: handleCellKeyDown } = cellProps.cellProps;
+  const { onKeyDown: handleCellKeyDown } = headerProps.cellProps;
   return (
     <GridHeaderCell
-      {...cellProps}
+      {...headerProps}
       cellProps={{
-        ...cellProps.cellProps,
+        ...headerProps.cellProps,
         onKeyDown: (event) => {
           // dnd-kit hears a picked-up column's keys on the document, after the cell has had them.
           // Claimed first, from any of the cell's controls, Escape cancels the move and does not

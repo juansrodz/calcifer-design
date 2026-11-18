@@ -32,6 +32,18 @@ function swallowNextClick(ownerDocument: Document) {
   setTimeout(() => ownerDocument.removeEventListener('click', swallow, { capture: true }), 0);
 }
 
+/**
+ * The width an arrow key moves the column by: the outward arrow (Right, or Left in right-to-left)
+ * and Up widen, the inward arrow and Down narrow. `undefined` for any other key.
+ */
+function arrowKeyChangeOf(key: string, step: number, rightToLeft: boolean): number | undefined {
+  const outwardKey = rightToLeft ? 'ArrowLeft' : 'ArrowRight';
+  const inwardKey = rightToLeft ? 'ArrowRight' : 'ArrowLeft';
+  if (key === outwardKey || key === 'ArrowUp') return step;
+  if (key === inwardKey || key === 'ArrowDown') return -step;
+  return undefined;
+}
+
 export interface GridColumnResizerProps {
   columnName: string;
   /**
@@ -176,15 +188,11 @@ export function GridColumnResizer({
       onResize(null, true);
       return;
     }
-    const step = event.shiftKey ? shiftKeyStep : keyStep;
-    const inRightToLeft = isRightToLeft(event.currentTarget);
-    const steps: Record<string, number> = {
-      [inRightToLeft ? 'ArrowLeft' : 'ArrowRight']: step,
-      ArrowUp: step,
-      [inRightToLeft ? 'ArrowRight' : 'ArrowLeft']: -step,
-      ArrowDown: -step,
-    };
-    const change = steps[event.key];
+    const change = arrowKeyChangeOf(
+      event.key,
+      event.shiftKey ? shiftKeyStep : keyStep,
+      isRightToLeft(event.currentTarget),
+    );
     if (change === undefined) return;
     event.preventDefault();
     const startWidth = measure();

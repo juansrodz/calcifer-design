@@ -93,7 +93,7 @@ export function GridHeaderRow<Row extends RowData>({
     columnNameOf(header.column.columnDef as DataGridColumnDef<Row>);
   const columnHeaders = headers.map((header, columnIndex) => {
     const placement = columnPlacements.get(header.column.id);
-    const cellProps = {
+    const headerProps = {
       header,
       sortable,
       ariaColIndex: columnIndex + 1 + columnOffset,
@@ -114,10 +114,10 @@ export function GridHeaderRow<Row extends RowData>({
       <ReorderableHeaderCell
         key={header.id}
         gripLabel={reorder.labels.moveColumn(nameOf(header))}
-        {...cellProps}
+        {...headerProps}
       />
     ) : (
-      <GridHeaderCell key={header.id} {...cellProps} />
+      <GridHeaderCell key={header.id} {...headerProps} />
     );
   });
   return (
