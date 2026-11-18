@@ -526,6 +526,8 @@ interface ServerModeGridProps {
   heading: string;
   columns?: DataGridColumnDef<InventoryRow, unknown>[];
   enableSearch?: boolean;
+  /** Turns on resizing, reordering and hiding together. */
+  enableColumnControls?: boolean;
 }
 
 /** An app's side of server mode: it holds the loaded rows and answers the grid's two callbacks. */
@@ -534,6 +536,7 @@ function ServerModeGrid({
   heading,
   columns = inventoryColumns,
   enableSearch,
+  enableColumnControls,
 }: ServerModeGridProps) {
   const [server] = useState(() =>
     createMockInventoryServer({
@@ -593,6 +596,9 @@ function ServerModeGrid({
       getRowId={(row) => row.id}
       mode="server"
       enableSearch={enableSearch}
+      enableColumnResizing={enableColumnControls}
+      enableColumnReordering={enableColumnControls}
+      enableColumnHiding={enableColumnControls}
       maxHeight="25rem"
       loading={total === undefined && loadError === undefined}
       totalRowCount={total}
@@ -633,6 +639,27 @@ export const ServerFindingRows: Story = {
       columns={filterableInventoryColumns}
       enableSearch
     />
+  ),
+};
+
+export const ServerColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Server mode with every column control: resize, move and hide columns, with SKU and Status pinned. The layout is the view, not the query, so none of it asks the mock back end again or reloads the rows.',
+      },
+    },
+  },
+  render: () => (
+    <div style={{ maxInlineSize: '40rem' }}>
+      <ServerModeGrid
+        gridId="inventory-server-columns-story"
+        heading="Server inventory with column controls"
+        columns={pinnedInventoryColumns}
+        enableColumnControls
+      />
+    </div>
   ),
 };
 

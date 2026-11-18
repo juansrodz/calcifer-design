@@ -104,7 +104,11 @@ export const inventoryColumns = columnHelper.columns([
 export const wideInventoryColumns = columnHelper.columns([
   ...inventoryColumns,
   columnHelper.accessor('supplier', { header: 'Supplier' }),
-  columnHelper.accessor('unitCost', { header: 'Unit cost' }),
+  columnHelper.accessor('unitCost', {
+    header: 'Unit cost',
+    cell: (context) => context.getValue().toFixed(2),
+    textValue: (row) => row.unitCost.toFixed(2),
+  }),
   columnHelper.accessor('reorderLevel', { header: 'Reorder level' }),
   columnHelper.accessor('bin', { header: 'Bin' }),
   columnHelper.accessor('notes', { header: 'Notes' }),

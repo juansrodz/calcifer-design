@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
 import { emulateScrollTo, scrollArea, scrollGridTo } from '../../../test/gridScroll';
+import { installHeaderRects } from '../../../test/headerRects';
 import { DataGrid } from './DataGrid';
 import * as stories from './DataGrid.stories';
 import type * as FixturesModule from './fixtures';
@@ -41,7 +42,7 @@ vi.mock('./fixtures', async (importOriginal) => {
   };
 });
 
-const { ServerMode, ServerFindingRows } = composeStories(stories);
+const { ServerMode, ServerFindingRows, ServerColumns } = composeStories(stories);
 
 type GridProps = React.ComponentProps<typeof DataGrid<InventoryRow>>;
 
@@ -640,6 +641,62 @@ describe('ServerMode story', () => {
     expect(nameOfEachRow()[0]).toBe('Box cutter');
     expect(scrollArea().scrollTop).toBe(0);
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ServerColumns story', () => {
+  let restoreHeaderRects: () => void;
+
+  beforeEach(() => {
+    restoreHeaderRects = installHeaderRects();
+  });
+
+  afterEach(() => {
+    restoreHeaderRects();
+  });
+
+  function headerNames(): (string | null)[] {
+    return screen.getAllByRole('columnheader').map((header) => header.textContent);
+  }
+
+  // The story's app asks its server for the first page on every `onQueryChange`, so a request
+  // the server never sees is a query change the grid never made.
+  it('resizes, moves and hides columns without a query change or a reload', async () => {
+    const user = userEvent.setup();
+    render(<ServerColumns />);
+    expect(await screen.findByText('Showing 50 of 240 rows')).toBeInTheDocument();
+    expect(fetchPageRequests).toHaveBeenCalledTimes(1);
+    fetchPageRequests.mockClear();
+    const namesBefore = nameOfEachRow();
+
+    // Resize Name from the keyboard: F2 enters its header at the grip, Tab reaches the handle.
+    act(() => screen.getByRole('columnheader', { name: 'Name' }).focus());
+    await user.keyboard('{F2}{Tab}');
+    const separator = screen.getByRole('separator', { name: 'Resize Name' });
+    expect(separator).toHaveFocus();
+    const startWidth = Number(separator.getAttribute('aria-valuenow'));
+    await user.keyboard('{ArrowRight}');
+    expect(separator).toHaveAttribute('aria-valuenow', String(startWidth + 10));
+    await user.keyboard('{Escape}');
+
+    // Move Name one place on with its grip.
+    await user.keyboard('{F2}');
+    expect(screen.getByRole('button', { name: 'Move Name' })).toHaveFocus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowRight}');
+    await user.keyboard(' ');
+    expect(headerNames().slice(0, 3)).toEqual(['SKU', 'Category', 'Name']);
+    await user.keyboard('{Escape}');
+
+    // Hide Category from the Columns popover.
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Category' }));
+    await user.keyboard('{Escape}');
+    expect(headerNames()).not.toContain('Category');
+
+    expect(fetchPageRequests).not.toHaveBeenCalled();
+    expect(nameOfEachRow()).toEqual(namesBefore);
+    expect(screen.getByText('Showing 50 of 240 rows')).toBeInTheDocument();
   });
 });
 

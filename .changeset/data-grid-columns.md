@@ -1,0 +1,14 @@
+---
+'@calcifer-design/ui': minor
+---
+
+DataGrid columns: resize by pointer and keyboard, reorder by pointer and keyboard with announcements, show and hide from a Columns popover, and pin your own columns to the start or end. `initialColumnLayout` and `onColumnLayoutChange` preset and report the user's layout. Each control is opt-in (`enableColumnResizing`, `enableColumnReordering`, `enableColumnHiding`); a grid that sets none looks as before. Adds the dnd-kit packages. `DataGridLabels` has new keys: `columns`, `columnsHeading`, `findColumn`, `noColumnsFound`, `showAllColumns`, `hideAllColumns`, `noVisibleColumns`, `resizeColumn`, `columnWidth`, `moveColumn`, `moveColumnInstructions`, `columnPickedUp`, `columnMovedOver`, `columnDropped` and `columnMoveCancelled`.
+
+- The layout is the type `DataGridColumnLayout`, now exported: the order of the unpinned columns, the widths the user set and the columns they hid, by column id. `initialColumnLayout` is read once, on mount, and `onColumnLayoutChange` is called with the whole layout after each change the user makes: a resize when it ends, a drop, or a column shown or hidden. Both are normalised against `columns`, so unknown ids are dropped and widths are held within the column's `minSize` and `maxSize` (60 and 960 pixels by default).
+- A column definition's `size` now fixes that column's width; 0.9.x ignored it. A column without a `size` still sizes to its content. An app that sets `size` on every column gets a table as wide as its columns (max-content) instead of one stretched to the card.
+- The new column option `pin: 'start' | 'end'` keeps a column at the start or the end of every row while the rest scroll sideways. Start-pinned columns follow the checkbox and expand columns, and end-pinned ones precede the row actions column. A pinned column cannot be moved, and its width is always set: the width the user gave it, else its `size`, else 150 pixels.
+- A column with `enableHiding: false` stays in the Columns list, checked, and cannot be hidden. Hiding changes only what shows: the filters, sort and search of a hidden column still apply. In server mode, resizing, moving and hiding a column never call `onQueryChange`.
+- A click on any control inside a column header (an app's own button, the grip or the resize handle) no longer sorts the column. A plain click on the header still does.
+- `DataGridLabels` is a type addition: a `Partial` `labels` object needs nothing, but code that builds a whole `DataGridLabels` object must add the new keys.
+- jsdom has no `setPointerCapture` or `releasePointerCapture`, so a consumer's own jsdom test that drags a resize handle must stub both on `HTMLElement.prototype`.
+- New stories: `PinnedColumns`, `ResizableColumns`, `ColumnHiding`, `ManyColumns`, `ReorderableColumns` and `ServerColumns`.
