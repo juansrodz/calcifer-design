@@ -576,6 +576,43 @@ describe('resizing with the pointer', () => {
     expect(header).toHaveAttribute('aria-sort', 'ascending');
   });
 
+  it('a drag that is called off swallows the click that comes with it, as a release does', async () => {
+    const user = userEvent.setup();
+    renderGrid();
+    const header = headerOf('SKU');
+    const separator = separatorOf('SKU');
+
+    drag(separator, 500, [560]);
+    fireEvent.pointerCancel(separator, { pointerId: 7 });
+    fireEvent.click(header);
+    expect(header).not.toHaveAttribute('aria-sort');
+
+    drag(separator, 500, [560]);
+    fireEvent.keyDown(separator, { key: 'Escape' });
+    fireEvent.click(header);
+    expect(header).not.toHaveAttribute('aria-sort');
+
+    // A drag that never moved is not called off as a resize: the click after it is the user's.
+    fireEvent.pointerDown(separator, { clientX: 500, pointerId: 7, button: 0 });
+    fireEvent.pointerCancel(separator, { pointerId: 7 });
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+  });
+
+  it('a press does not throw where there is no pointer capture, as in jsdom', () => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+    const onColumnLayoutChange = vi.fn();
+    renderGrid({ onColumnLayoutChange });
+    const separator = separatorOf('SKU');
+    expect(() =>
+      fireEvent.pointerDown(separator, { clientX: 500, pointerId: 7, button: 0 }),
+    ).not.toThrow();
+    // The drag goes on without it.
+    fireEvent.pointerMove(separator, { clientX: 540, pointerId: 7 });
+    fireEvent.pointerUp(separator, { clientX: 540, pointerId: 7 });
+    expect(lastReportedLayout(onColumnLayoutChange).widths).toEqual({ sku: 220 });
+  });
+
   it('a click on the header beside the handle still sorts', async () => {
     const user = userEvent.setup();
     renderGrid();

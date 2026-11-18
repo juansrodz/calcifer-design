@@ -591,6 +591,31 @@ describe('widths and pinning', () => {
     });
   });
 
+  it('moves the next start-pinned column into the place of one the user hides', async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      enableColumnHiding: true,
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 120 }),
+        columnHelper.accessor('name', { header: 'Name', pin: 'start', size: 100 }),
+        columnHelper.accessor('category', { header: 'Category' }),
+      ]),
+    });
+    const nameHeader = screen.getByRole('columnheader', { name: 'Name' });
+    const nameCellOf = () =>
+      within(screen.getAllByRole('row')[1] as HTMLElement).getByText('Hex bolt M6');
+    expect(nameHeader.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 120px)');
+    expect(nameCellOf().style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 120px)');
+
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    const popup = await screen.findByRole('dialog', { name: /^Columns, / });
+    await user.click(within(popup).getByRole('checkbox', { name: 'SKU' }));
+
+    expect(screen.queryByRole('columnheader', { name: 'SKU' })).not.toBeInTheDocument();
+    expect(nameHeader.style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+    expect(nameCellOf().style.insetInlineStart).toBe('calc(var(--data-grid-leading-size) + 0px)');
+  });
+
   it('has no max-content table while every column is hidden, and has one again once one shows', async () => {
     const user = userEvent.setup();
     renderGrid({
@@ -963,7 +988,12 @@ describe('showing and hiding', () => {
     expect(within(grid).getByText('All columns are hidden.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('All columns are hidden.');
     expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
-    expect(grid).toHaveAttribute('aria-colcount', '0');
+    // The message's cell is a column: the count is never under the columns present.
+    expect(grid).toHaveAttribute('aria-colcount', '1');
+    expect(within(grid).getByText('All columns are hidden.').closest('td')).toHaveAttribute(
+      'aria-colindex',
+      '1',
+    );
 
     await user.keyboard('{Escape}');
     await waitFor(() => expect(columnsButton).toHaveFocus());

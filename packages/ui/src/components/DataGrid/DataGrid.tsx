@@ -747,7 +747,8 @@ export function DataGrid<Row extends RowData>({
           role="grid"
           aria-labelledby={headingId}
           aria-rowcount={ariaRowCount}
-          aria-colcount={columnCount}
+          // At least the one column the all-hidden state's cell spans.
+          aria-colcount={Math.max(columnCount, 1)}
           aria-multiselectable={selecting || undefined}
           aria-busy={loading || undefined}
           data-density={density}

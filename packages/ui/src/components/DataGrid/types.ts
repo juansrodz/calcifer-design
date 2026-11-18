@@ -150,7 +150,9 @@ export interface DataGridProps<Row extends RowData> {
    * gives up the width the user set. A column that sizes to its content is frozen at its rendered
    * width by the first change. Widths are held within the column's `minSize` and `maxSize`
    * (60 and 960 pixels by default). Reports through `onColumnLayoutChange`: a drag once, when it
-   * ends, and each key press.
+   * ends, and each key press. When every visible column has a fixed width, the table is as wide as
+   * its columns, and the header band, an open detail panel and the empty, loading and error rows
+   * end at the table's width rather than the card's.
    */
   enableColumnResizing?: boolean;
   /**

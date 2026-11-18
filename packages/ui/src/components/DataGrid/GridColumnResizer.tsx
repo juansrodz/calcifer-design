@@ -97,10 +97,13 @@ export function GridColumnResizer({
   });
   const valueNow = width ?? Math.min(maxWidth, Math.max(minWidth, renderedWidth));
 
-  const cancelDrag = (drag: Drag) => {
+  /** The drag is called off: the width it started with comes back. */
+  const cancelDrag = (drag: Drag, ownerDocument: Document) => {
     dragRef.current = null;
+    if (drag.width === null) return;
     // Nothing was reported while it moved, so setting it back leaves nothing to report.
-    if (drag.width !== null) onResize(drag.restoreWidth, false);
+    onResize(drag.restoreWidth, false);
+    swallowNextClick(ownerDocument);
   };
 
   /** The pointer is done with the handle: the width it made stays, and is reported. */
@@ -116,7 +119,8 @@ export function GridColumnResizer({
     const handle = event.currentTarget;
     // Keeps the pointer's events on the handle wherever it goes. The press itself focuses the
     // handle, as it does any control, so the keys that follow, Escape among them, are its own.
-    handle.setPointerCapture(event.pointerId);
+    // Optional: jsdom has none, and a consumer's test that presses the handle must not throw.
+    handle.setPointerCapture?.(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -156,7 +160,9 @@ export function GridColumnResizer({
 
   const handlePointerCancel = (event: PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
-    if (drag !== null && event.pointerId === drag.pointerId) cancelDrag(drag);
+    if (drag !== null && event.pointerId === drag.pointerId) {
+      cancelDrag(drag, event.currentTarget.ownerDocument);
+    }
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -164,7 +170,7 @@ export function GridColumnResizer({
     if (event.key === 'Escape' && drag !== null) {
       // The drag's own: the grid's Escape, which leaves the cell, must not follow.
       event.preventDefault();
-      cancelDrag(drag);
+      cancelDrag(drag, event.currentTarget.ownerDocument);
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
