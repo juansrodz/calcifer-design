@@ -35,6 +35,10 @@ export interface DataGridLabels {
   hideAllColumns: string;
   /** The body's message when every column is hidden; the grid announces it. */
   noVisibleColumns: string;
+  /** Names a column's resize handle, a separator with its width as its value. */
+  resizeColumn: (columnName: string) => string;
+  /** The text a screen reader reads for a column's width, in CSS pixels. */
+  columnWidth: (width: number) => string;
   rowCount: (count: number) => string;
   loadedRowCount: (loaded: number, total: number) => string;
   /** Client mode while filters or search are active: the rows shown of every row. */
@@ -84,6 +88,8 @@ export const defaultDataGridLabels: DataGridLabels = {
   showAllColumns: 'Show all',
   hideAllColumns: 'Hide all',
   noVisibleColumns: 'All columns are hidden.',
+  resizeColumn: (columnName) => `Resize ${columnName}`,
+  columnWidth: (width) => `${width} pixels`,
   rowCount: (count) => `${numberFormat.format(count)} ${count === 1 ? 'row' : 'rows'}`,
   loadedRowCount: (loaded, total) =>
     `Showing ${numberFormat.format(loaded)} of ${numberFormat.format(total)} rows`,

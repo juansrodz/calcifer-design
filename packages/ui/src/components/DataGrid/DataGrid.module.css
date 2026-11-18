@@ -159,8 +159,58 @@
   user-select: none;
 }
 
+/*
+ * The label and the sort icon share a row, so that a column with a width of its own can cut the
+ * label short and keep the icon. A column that sizes to its content keeps its whole label.
+ */
+.headerContent {
+  display: flex;
+  align-items: baseline;
+}
+
+.headerCell[data-fixed] .headerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sortIcon {
+  flex: none;
   margin-inline-start: var(--space-1);
+}
+
+/*
+ * The resize handle: a strip along the header's trailing edge, wider than the line it draws, which
+ * shows when the pointer is over it, while it is pressed and while the keyboard has it. The cell's
+ * padding keeps the label clear of the strip. The cursor and `touch-action` are for the pointer:
+ * a touch drag resizes rather than scrolls.
+ */
+.resizeHandle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--space-2);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.resizeHandle::after {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.resizeHandle:hover::after,
+.resizeHandle:active::after,
+.resizeHandle:focus-visible::after {
+  border-inline-end: var(--focus-ring-width) solid var(--color-accent);
+}
+
+.resizeHandle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 .sortIcon::after {
@@ -322,9 +372,10 @@
   }
 
   /* A pinned cell is sticky and opaque, so it paints over the row's outline wherever it sits: it
-     draws the outline for its own part of the row. */
-  .row[data-highlighted] .cell.pinnedCell,
-  .row[aria-selected='true'] .cell.pinnedCell {
+     draws the outline for its own part of the row. The cell the keyboard is on keeps its focus
+     ring, which this rule's higher specificity would otherwise take the place of. */
+  .row[data-highlighted] .cell.pinnedCell:not(:focus-visible),
+  .row[aria-selected='true'] .cell.pinnedCell:not(:focus-visible) {
     outline-style: solid;
     outline-width: var(--focus-ring-width);
     outline-offset: calc(var(--focus-ring-width) * -1);

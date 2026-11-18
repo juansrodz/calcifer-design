@@ -408,6 +408,104 @@ describe('widths and pinning', () => {
     ]);
   });
 
+  it('holds a size to the grid’s smallest and widest width, as it does a width the user sets', () => {
+    renderGrid({
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', size: 40 }),
+        columnHelper.accessor('name', { header: 'Name', size: 2000 }),
+        // Its own bounds win over the grid's.
+        columnHelper.accessor('category', { header: 'Category', size: 80, minSize: 100 }),
+        columnHelper.accessor('location', { header: 'Location', size: 700, maxSize: 500 }),
+      ]),
+    });
+    expect(widthStylesOf(screen.getByRole('columnheader', { name: 'SKU' }))).toEqual([
+      '60px',
+      '60px',
+      '60px',
+    ]);
+    expect(screen.getByRole('columnheader', { name: 'Name' }).style.inlineSize).toBe('960px');
+    expect(screen.getByRole('columnheader', { name: 'Category' }).style.inlineSize).toBe('100px');
+    expect(screen.getByRole('columnheader', { name: 'Location' }).style.inlineSize).toBe('500px');
+  });
+
+  it('offsets a pinned column by the width the column before it shows, not its size', () => {
+    renderGrid({
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 40 }),
+        columnHelper.accessor('name', { header: 'Name', pin: 'start' }),
+        columnHelper.accessor('category', { header: 'Category' }),
+      ]),
+    });
+    expect(screen.getByRole('columnheader', { name: 'Name' }).style.insetInlineStart).toBe(
+      'calc(var(--data-grid-leading-size) + 60px)',
+    );
+  });
+
+  it('adds the checkbox and expand columns to a start-pinned column’s inset', () => {
+    renderGrid({
+      selectionMode: 'multiple',
+      renderExpandedRow: (row) => <p>Details of {row.name}</p>,
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', pin: 'start', size: 120 }),
+        columnHelper.accessor('name', { header: 'Name', pin: 'start' }),
+        columnHelper.accessor('category', { header: 'Category' }),
+      ]),
+    });
+    const grid = screen.getByRole('grid');
+    expect(grid).toHaveAttribute('data-select-column');
+    expect(grid).toHaveAttribute('data-expand-column');
+    // Each pinned header adds its own offset to the room both columns take at the start...
+    expect(screen.getByRole('columnheader', { name: 'SKU' }).style.insetInlineStart).toBe(
+      'calc(var(--data-grid-leading-size) + 0px)',
+    );
+    expect(screen.getByRole('columnheader', { name: 'Name' }).style.insetInlineStart).toBe(
+      'calc(var(--data-grid-leading-size) + 120px)',
+    );
+    // ...which the stylesheet makes the sum of both columns' widths.
+    const stylesheet = readFileSync(join(import.meta.dirname, 'DataGrid.module.css'), 'utf8');
+    expect(stylesheet.replace(/\s+/g, ' ')).toContain(
+      '.table[data-select-column][data-expand-column] { --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size)); }',
+    );
+  });
+
+  it('has no max-content table while every column is hidden, and has one again once one shows', async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      enableColumnHiding: true,
+      columns: columnHelper.columns([
+        columnHelper.accessor('sku', { header: 'SKU', size: 120 }),
+        columnHelper.accessor('name', { header: 'Name', size: 200 }),
+      ]),
+    });
+    const grid = screen.getByRole('grid');
+    expect(grid).toHaveAttribute('data-max-content');
+
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(await screen.findByRole('button', { name: 'Hide all' }));
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    // Every visible column (none) is fixed, which sizes nothing: the message keeps the card's width.
+    expect(grid).not.toHaveAttribute('data-max-content');
+
+    await user.keyboard('{Escape}');
+    await user.click(within(grid).getByRole('checkbox', { name: 'SKU' }));
+    expect(grid).toHaveAttribute('data-max-content');
+  });
+
+  it("puts a header's label and sort icon in a row of their own, beside the handle's room", () => {
+    renderGrid({ columns: sizedColumns });
+    const sizedHeader = screen.getByRole('columnheader', { name: 'SKU' });
+    const flexibleHeader = screen.getByRole('columnheader', { name: 'Name' });
+    // The label is its own element, which a fixed column can cut short; the icon is not in it.
+    const label = sizedHeader.querySelector('.headerLabel');
+    expect(label).toHaveTextContent('SKU');
+    expect(label?.querySelector('.sortIcon')).toBeNull();
+    expect(sizedHeader.querySelector('.headerContent > .sortIcon')).not.toBeNull();
+    // Only a column with a width of its own cuts its label.
+    expect(sizedHeader).toHaveAttribute('data-fixed');
+    expect(flexibleHeader).not.toHaveAttribute('data-fixed');
+    expect(sizedHeader).toHaveAccessibleName('SKU');
+  });
+
   it("pins the filter strip's cells with their columns", async () => {
     const user = userEvent.setup();
     renderGrid({
@@ -481,18 +579,46 @@ describe('widths and pinning', () => {
       expect(blockBody(stylesheet, '.table[data-max-content]')).toContain('width: max-content;');
     });
 
-    it('keeps the selected row’s outline visible across pinned cells', () => {
-      const pinnedRules = blockBodies(stylesheet, '@media (forced-colors: active)').flatMap(
-        (body) =>
-          blockBodies(
-            body,
-            ".row[data-highlighted] .cell.pinnedCell, .row[aria-selected='true'] .cell.pinnedCell",
-          ),
+    it('keeps the selected row’s outline visible across pinned cells, except the focused one', () => {
+      const forcedColorsBodies = blockBodies(stylesheet, '@media (forced-colors: active)');
+      const pinnedRules = forcedColorsBodies.flatMap((body) =>
+        blockBodies(
+          body,
+          ".row[data-highlighted] .cell.pinnedCell:not(:focus-visible), .row[aria-selected='true'] .cell.pinnedCell:not(:focus-visible)",
+        ),
       );
       expect(pinnedRules).toHaveLength(1);
       expect(pinnedRules[0]).toContain('outline-style: solid;');
       expect(pinnedRules[0]).toContain('outline-width: var(--focus-ring-width);');
       expect(pinnedRules[0]).toContain('outline-offset: calc(var(--focus-ring-width) * -1);');
+      // The row's own rule stays: it is the pinned rule's twin for the cells that do not stick.
+      const strayRules = forcedColorsBodies.flatMap((body) =>
+        blockBodies(
+          body,
+          ".row[data-highlighted] .cell.pinnedCell, .row[aria-selected='true'] .cell.pinnedCell",
+        ),
+      );
+      expect(strayRules).toHaveLength(0);
+    });
+
+    it('leaves a focused pinned cell its focus ring in forced colours', () => {
+      // The pinned rule above is the more specific, so it must not apply to the focused cell: the
+      // focus rule's ring would be the same outline as the row's, and a focused cell would look
+      // like an unfocused one.
+      const focusBody = blockBody(
+        stylesheet,
+        '.headerCell:focus-visible, .filterCell:focus-visible, .cell:focus-visible, .detailCell:focus-visible',
+      );
+      expect(focusBody).toContain('outline: var(--focus-ring-width) solid var(--color-focus);');
+    });
+
+    it('cuts a fixed column’s label with an ellipsis and keeps the sort icon whole', () => {
+      expect(blockBody(stylesheet, '.headerCell[data-fixed] .headerLabel')).toMatch(
+        /overflow: hidden;\s*text-overflow: ellipsis;/,
+      );
+      expect(blockBody(stylesheet, '.sortIcon')).toContain('flex: none;');
+      // The row the label and icon share must not cut a column that sizes to its content.
+      expect(blockBody(stylesheet, '.headerContent')).not.toContain('overflow');
     });
 
     it('keeps an app-pinned data cell to one line in compact density', () => {

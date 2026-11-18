@@ -144,6 +144,15 @@ export interface DataGridProps<Row extends RowData> {
    * Reports through `onColumnLayoutChange`.
    */
   enableColumnHiding?: boolean;
+  /**
+   * Gives every column a resize handle on its trailing edge, for a pointer to drag or, from the
+   * header's controls (F2), the arrow keys to move: 10 pixels at a time, 50 with Shift, and Home
+   * gives up the width the user set. A column that sizes to its content is frozen at its rendered
+   * width by the first change. Widths are held within the column's `minSize` and `maxSize`
+   * (60 and 960 pixels by default). Reports through `onColumnLayoutChange`: a drag once, when it
+   * ends, and each key press.
+   */
+  enableColumnResizing?: boolean;
   loading?: boolean;
   /**
    * Replaces the default empty message. The grid announces `labels.empty` when it is empty, not

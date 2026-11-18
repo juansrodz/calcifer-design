@@ -317,7 +317,7 @@ export const ManyColumns: Story = {
     docs: {
       description: {
         story:
-          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list.',
+          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list. The columns can be resized as well.',
       },
     },
   },
@@ -329,8 +329,25 @@ export const ManyColumns: Story = {
       columns={wideInventoryColumns}
       getRowId={(row) => row.id}
       enableColumnHiding
+      enableColumnResizing
     />
   ),
+};
+
+export const ResizableColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Drag the edge of a column header to resize it, or focus a header, press F2 and use the arrow keys: 10 pixels at a time, 50 with Shift, and Home gives up the width you set. Name starts at a width of its own; the other columns size to their content until you resize them.',
+      },
+    },
+  },
+  args: {
+    heading: 'Inventory with resizable columns',
+    enableColumnResizing: true,
+    initialColumnLayout: { widths: { name: 240 } },
+  },
 };
 
 export const ViewAllLink: Story = {

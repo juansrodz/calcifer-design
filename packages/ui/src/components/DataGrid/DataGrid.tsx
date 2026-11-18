@@ -13,7 +13,12 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
-import { columnPlacementsOf, defaultPinnedColumnWidth } from './columnLayout';
+import {
+  columnPlacementsOf,
+  defaultPinnedColumnWidth,
+  maxColumnWidth,
+  minColumnWidth,
+} from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
@@ -103,6 +108,7 @@ export function DataGrid<Row extends RowData>({
   enableSorting = true,
   multiSort = false,
   enableColumnHiding = false,
+  enableColumnResizing = false,
   density = 'comfortable',
   maxHeight,
   fill = false,
@@ -268,6 +274,10 @@ export function DataGrid<Row extends RowData>({
       // The width a pinned column takes when it has no size (the grid reads a width only from a
       // fixed column, and a pinned one is always fixed).
       size: defaultPinnedColumnWidth,
+      // TanStack holds every column's size to the bounds the layout holds a user's width to, so a
+      // size under the least a cell shows at counts as that least in the pinned offsets too.
+      minSize: minColumnWidth,
+      maxSize: maxColumnWidth,
       // Cycle ascending, descending, off for every type; TanStack would start numbers descending.
       sortDescFirst: false,
       cell: (context) => (context.column.accessorFn ? formatCellValue(context.getValue()) : null),
@@ -749,6 +759,16 @@ export function DataGrid<Row extends RowData>({
                 columnCount={columnCount}
                 columnOffset={columnOffset}
                 sortable={sortingEnabled}
+                columnResize={
+                  enableColumnResizing
+                    ? {
+                        widths: columnLayout.layout.widths,
+                        onResize: (columnId, width, report) =>
+                          columnLayout.setWidth(columnId, width, { report }),
+                        labels: resolvedLabels,
+                      }
+                    : undefined
+                }
                 selectAll={
                   selecting
                     ? {

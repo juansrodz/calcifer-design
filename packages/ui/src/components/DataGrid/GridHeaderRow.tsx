@@ -5,7 +5,7 @@ import type { ColumnPlacement } from './columnLayout';
 import type { DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';
-import { GridHeaderCell } from './GridHeaderCell';
+import { GridHeaderCell, type GridHeaderCellResize } from './GridHeaderCell';
 import type { GetCellProps } from './useGridKeyboard';
 
 function isEmptyNode(node: ReactNode): boolean {
@@ -27,6 +27,14 @@ export interface GridHeaderRowActions {
   label: string;
 }
 
+/** What the header row needs to give each column a resize handle. */
+export interface GridHeaderRowResize {
+  /** The widths the user has set, by column id. */
+  widths: Readonly<Record<string, number>>;
+  onResize: (columnId: string, width: number | null, report: boolean) => void;
+  labels: GridHeaderCellResize['labels'];
+}
+
 export interface GridHeaderRowProps<Row extends RowData> {
   headers: Header<DataGridFeatures, Row, unknown>[];
   /** Each visible column's width and pinned place, by column id. */
@@ -36,6 +44,8 @@ export interface GridHeaderRowProps<Row extends RowData> {
   columnOffset: number;
   /** Whether the headers sort when pressed; a read-only query still shows its sort. */
   sortable: boolean;
+  /** The columns' resize handles; absent when the grid offers none. */
+  columnResize?: GridHeaderRowResize;
   /** The checkbox column's select-all cell; absent without checkbox selection. */
   selectAll?: GridHeaderSelectAll;
   /** The expand column's unseen name; absent without expandable rows. */
@@ -55,6 +65,7 @@ export function GridHeaderRow<Row extends RowData>({
   columnCount,
   columnOffset,
   sortable,
+  columnResize,
   selectAll,
   expandLabel,
   rowActions,
@@ -98,6 +109,16 @@ export function GridHeaderRow<Row extends RowData>({
           ariaColIndex={columnIndex + 1 + columnOffset}
           width={columnPlacements.get(header.column.id)?.width ?? null}
           pinned={columnPlacements.get(header.column.id)?.pinned ?? null}
+          resize={
+            columnResize
+              ? {
+                  userWidth: columnResize.widths[header.column.id] ?? null,
+                  onResize: (width, report) =>
+                    columnResize.onResize(header.column.id, width, report),
+                  labels: columnResize.labels,
+                }
+              : undefined
+          }
           cellProps={getCellProps(0, columnIndex + columnOffset)}
         />
       ))}
