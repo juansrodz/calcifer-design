@@ -10,6 +10,7 @@ import { ThemeScope } from '../ThemeScope/ThemeScope';
 import { createDataGridColumnHelper } from './columns';
 import { DataGrid } from './DataGrid';
 import * as stories from './DataGrid.stories';
+import { lockToHorizontalAxis, subtractContainingBlockOffset } from './GridColumnReorder';
 import {
   inventoryColumns,
   makeInventoryRows,
@@ -414,6 +415,86 @@ describe('column reordering', () => {
     const { container } = render(<ReorderableColumns />);
     await findDragLiveRegion();
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+/* eslint-disable id-length -- dnd-kit's transform names its coordinates "x" and "y" */
+describe('the copy that follows a drag', () => {
+  type ModifierArguments = Parameters<typeof lockToHorizontalAxis>[0];
+  const argumentsWith = (horizontal: number, vertical: number) =>
+    ({ transform: { x: horizontal, y: vertical, scaleX: 1, scaleY: 1 } }) as ModifierArguments;
+
+  it('moves along the header row only', () => {
+    expect(lockToHorizontalAxis(argumentsWith(120, -45))).toEqual({
+      x: 120,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+    });
+  });
+
+  it("takes its containing block's offset off its place", () => {
+    const modifier = subtractContainingBlockOffset({ left: 64, top: 32 });
+    expect(modifier(argumentsWith(120, 0))).toEqual({ x: 56, y: -32, scaleX: 1, scaleY: 1 });
+    // In a plain page the block is the viewport, and the copy goes where dnd-kit puts it.
+    expect(subtractContainingBlockOffset({ left: 0, top: 0 })(argumentsWith(120, 5))).toEqual({
+      x: 120,
+      y: 5,
+      scaleX: 1,
+      scaleY: 1,
+    });
+  });
+  /* eslint-enable id-length */
+
+  /** The translation in a `translate3d(…)` transform, in CSS pixels. */
+  function translationOf(element: HTMLElement): number[] {
+    const match = /translate3d\(([-\d.]+)px, ([-\d.]+)px/.exec(element.style.transform);
+    if (match === null) throw new Error(`no translation in "${element.style.transform}"`);
+    return [Number(match[1]), Number(match[2])];
+  }
+
+  /** The element dnd-kit positions, the fixed box around the copy. */
+  function overlayOf(host: HTMLElement): HTMLElement {
+    const copy = within(host).getByText('Name');
+    const overlay = copy.parentElement;
+    if (overlay === null || overlay.style.position !== 'fixed') throw new Error('no overlay');
+    return overlay;
+  }
+
+  it('lands under the pointer inside a transformed host', async () => {
+    // A fixed element at the viewport's origin lands at (64, 32): the containing block a
+    // transformed ancestor makes starts there.
+    const elementPrototype = HTMLElement.prototype;
+    const measureOther = elementPrototype.getBoundingClientRect;
+    elementPrototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLElement) {
+      const rect = measureOther.call(this);
+      const isProbe =
+        this.style.position === 'fixed' && this.style.top === '0px' && this.style.width === '';
+      return isProbe ? { ...rect, left: 64, top: 32, right: 64, bottom: 32 } : rect;
+    };
+    try {
+      const user = userEvent.setup();
+      render(
+        <ThemeScope theme={demoTheme}>
+          <ReorderableColumns />
+        </ThemeScope>,
+      );
+      const host = document.querySelector<HTMLElement>('[data-portal-host]');
+      if (host === null) throw new Error('no portal host');
+      await findDragLiveRegion();
+
+      await enterHeader(user, 'Name');
+      await user.keyboard(' ');
+      expect(translationOf(overlayOf(host))).toEqual([-64, -32]);
+      await user.keyboard('{ArrowRight}');
+      // One column along (100px in the header geometry), less the block's offset.
+      expect(translationOf(overlayOf(host))).toEqual([36, -32]);
+      await user.keyboard('{Escape}');
+      // The probe leaves nothing behind.
+      expect(host.querySelectorAll('[aria-hidden="true"][style*="fixed"]')).toHaveLength(0);
+    } finally {
+      elementPrototype.getBoundingClientRect = measureOther;
+    }
   });
 });
 

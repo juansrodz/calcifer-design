@@ -8,6 +8,7 @@ import {
   useSensors,
   type Announcements,
   type DragEndEvent,
+  type Modifier,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import {
@@ -32,6 +33,55 @@ export interface ReorderableColumn {
   /** The column's name in the announcements and on the copy that follows a drag. */
   name: string;
 }
+
+/** Where an element's box starts in the viewport, in CSS pixels. */
+export interface ViewportOffset {
+  left: number;
+  top: number;
+}
+
+/* eslint-disable id-length -- dnd-kit's transform names its coordinates "x" and "y" */
+/** A column moves along the header row only: the drag's vertical movement is dropped. */
+export const lockToHorizontalAxis: Modifier = ({ transform }) => ({ ...transform, y: 0 });
+
+/**
+ * dnd-kit places the copy that follows a drag with `position: fixed` at viewport coordinates. A
+ * transformed ancestor (a theme scope embedded in a host's frame, say) is the containing block of a
+ * fixed element, so the copy would land that block's offset away from the pointer: this takes the
+ * offset back off.
+ */
+export function subtractContainingBlockOffset(offset: ViewportOffset): Modifier {
+  return ({ transform }) => ({
+    ...transform,
+    x: transform.x - offset.left,
+    y: transform.y - offset.top,
+  });
+}
+/* eslint-enable id-length */
+
+/**
+ * Where a fixed element placed at the viewport's origin from inside `container` actually lands:
+ * zero in a plain page, the containing block's offset under a transformed ancestor. Measured with a
+ * hidden probe that leaves at once.
+ */
+export function containingBlockOffsetOf(container: HTMLElement): ViewportOffset {
+  const probe = container.ownerDocument.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  Object.assign(probe.style, {
+    position: 'fixed',
+    top: '0px',
+    left: '0px',
+    visibility: 'hidden',
+    pointerEvents: 'none',
+  });
+  container.append(probe);
+  const { left, top } = probe.getBoundingClientRect();
+  probe.remove();
+  return { left, top };
+}
+
+const noOffset: ViewportOffset = { left: 0, top: 0 };
+const horizontalModifiers = [lockToHorizontalAxis];
 
 /** A column's name with its place among the columns that can move, counted from 1. */
 interface PickedUpColumn extends ReorderableColumn {
@@ -86,8 +136,10 @@ export function GridColumnReorder({
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  // The picked-up column, for the copy that follows the drag.
+  // The picked-up column, for the copy that follows the drag, and where the copy's containing
+  // block starts, measured as the drag starts.
   const [activeColumn, setActiveColumn] = useState<ReorderableColumn | null>(null);
+  const [overlayOffset, setOverlayOffset] = useState<ViewportOffset>(noOffset);
   // The column place last announced, so that the place a column is picked up from, which dnd-kit
   // reports as the first place it is over, is not announced as a move.
   const announcedOverIdRef = useRef<UniqueIdentifier | null>(null);
@@ -177,9 +229,13 @@ export function GridColumnReorder({
         screenReaderInstructions: { draggable: labels.moveColumnInstructions },
         container: portalTarget,
       }}
-      onDragStart={({ active }) =>
-        setActiveColumn(columns.find((column) => column.id === active.id) ?? null)
-      }
+      modifiers={horizontalModifiers}
+      onDragStart={({ active }) => {
+        setActiveColumn(columns.find((column) => column.id === active.id) ?? null);
+        setOverlayOffset(
+          portalTarget === undefined ? noOffset : containingBlockOffsetOf(portalTarget),
+        );
+      }}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveColumn(null)}
     >
@@ -191,7 +247,10 @@ export function GridColumnReorder({
       </SortableContext>
       {activeColumn !== null && portalTarget !== undefined
         ? createPortal(
-            <DragOverlay dropAnimation={null}>
+            <DragOverlay
+              dropAnimation={null}
+              modifiers={[subtractContainingBlockOffset(overlayOffset)]}
+            >
               <div className={styles.columnDragCopy} aria-hidden="true">
                 <GripIcon />
                 {activeColumn.name}
