@@ -317,7 +317,7 @@ export const ManyColumns: Story = {
     docs: {
       description: {
         story:
-          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list. The columns can be resized as well.',
+          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list. The columns can be resized as well, and moved by the grip before each label.',
       },
     },
   },
@@ -330,6 +330,7 @@ export const ManyColumns: Story = {
       getRowId={(row) => row.id}
       enableColumnHiding
       enableColumnResizing
+      enableColumnReordering
     />
   ),
 };
@@ -348,6 +349,18 @@ export const ResizableColumns: Story = {
     enableColumnResizing: true,
     initialColumnLayout: { widths: { name: 240 } },
   },
+};
+
+export const ReorderableColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Each header has a grip before its label, shown on hover or focus: drag it to move the column, or press F2 on the header, then Space on the grip, the arrow keys to move the column and Space to drop it (Escape cancels). Each step is announced, and the rows follow on the drop.',
+      },
+    },
+  },
+  args: { heading: 'Inventory with reorderable columns', enableColumnReordering: true },
 };
 
 export const ViewAllLink: Story = {

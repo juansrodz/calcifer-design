@@ -2,10 +2,17 @@ import type { Header, RowData } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import a11yStyles from '../../styles/a11y.module.css';
 import type { ColumnPlacement } from './columnLayout';
-import type { DataGridFeatures } from './columns';
+import type { DataGridColumnDef, DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';
+import {
+  GridColumnReorder,
+  ReorderableHeaderCell,
+  type GridColumnReorderProps,
+} from './GridColumnReorder';
 import { GridHeaderCell, type GridHeaderCellResize } from './GridHeaderCell';
+import type { DataGridLabels } from './labels';
+import { columnNameOf } from './query';
 import type { GetCellProps } from './useGridKeyboard';
 
 function isEmptyNode(node: ReactNode): boolean {
@@ -52,7 +59,16 @@ export interface GridHeaderRowProps<Row extends RowData> {
   expandLabel?: string;
   /** The row actions column's header cell; absent without one. */
   rowActions?: GridHeaderRowActions;
+  /** Lets the user move the unpinned columns; absent unless the grid enables it. */
+  reorder?: GridHeaderRowReorder;
   getCellProps: GetCellProps;
+}
+
+export interface GridHeaderRowReorder extends Pick<
+  GridColumnReorderProps,
+  'onMove' | 'onDropFocus'
+> {
+  labels: DataGridLabels;
 }
 
 /**
@@ -69,9 +85,41 @@ export function GridHeaderRow<Row extends RowData>({
   selectAll,
   expandLabel,
   rowActions,
+  reorder,
   getCellProps,
 }: GridHeaderRowProps<Row>) {
   const expandColumn = selectAll ? 1 : 0;
+  const nameOf = (header: Header<DataGridFeatures, Row, unknown>) =>
+    columnNameOf(header.column.columnDef as DataGridColumnDef<Row>);
+  const columnHeaders = headers.map((header, columnIndex) => {
+    const placement = columnPlacements.get(header.column.id);
+    const cellProps = {
+      header,
+      sortable,
+      ariaColIndex: columnIndex + 1 + columnOffset,
+      width: placement?.width ?? null,
+      pinned: placement?.pinned ?? null,
+      resize: columnResize
+        ? {
+            userWidth: columnResize.widths[header.column.id] ?? null,
+            onResize: (width: number | null, report: boolean) =>
+              columnResize.onResize(header.column.id, width, report),
+            labels: columnResize.labels,
+          }
+        : undefined,
+      cellProps: getCellProps(0, columnIndex + columnOffset),
+    };
+    // Pinned columns keep their place.
+    return reorder && cellProps.pinned === null ? (
+      <ReorderableHeaderCell
+        key={header.id}
+        gripLabel={reorder.labels.moveColumn(nameOf(header))}
+        {...cellProps}
+      />
+    ) : (
+      <GridHeaderCell key={header.id} {...cellProps} />
+    );
+  });
   return (
     <tr aria-rowindex={1}>
       {selectAll ? (
@@ -101,27 +149,20 @@ export function GridHeaderRow<Row extends RowData>({
           <span className={a11yStyles.visuallyHidden}>{expandLabel}</span>
         </th>
       ) : null}
-      {headers.map((header, columnIndex) => (
-        <GridHeaderCell
-          key={header.id}
-          header={header}
-          sortable={sortable}
-          ariaColIndex={columnIndex + 1 + columnOffset}
-          width={columnPlacements.get(header.column.id)?.width ?? null}
-          pinned={columnPlacements.get(header.column.id)?.pinned ?? null}
-          resize={
-            columnResize
-              ? {
-                  userWidth: columnResize.widths[header.column.id] ?? null,
-                  onResize: (width, report) =>
-                    columnResize.onResize(header.column.id, width, report),
-                  labels: columnResize.labels,
-                }
-              : undefined
-          }
-          cellProps={getCellProps(0, columnIndex + columnOffset)}
-        />
-      ))}
+      {reorder ? (
+        <GridColumnReorder
+          columns={headers
+            .filter((header) => !columnPlacements.get(header.column.id)?.pinned)
+            .map((header) => ({ id: header.column.id, name: nameOf(header) }))}
+          onMove={reorder.onMove}
+          onDropFocus={reorder.onDropFocus}
+          labels={reorder.labels}
+        >
+          {columnHeaders}
+        </GridColumnReorder>
+      ) : (
+        columnHeaders
+      )}
       {rowActions ? (
         <th
           scope="col"

@@ -109,6 +109,7 @@ export function DataGrid<Row extends RowData>({
   multiSort = false,
   enableColumnHiding = false,
   enableColumnResizing = false,
+  enableColumnReordering = false,
   density = 'comfortable',
   maxHeight,
   fill = false,
@@ -784,6 +785,15 @@ export function DataGrid<Row extends RowData>({
                 rowActions={
                   renderRowActions
                     ? { header: rowActionsHeader, label: resolvedLabels.rowActions }
+                    : undefined
+                }
+                reorder={
+                  enableColumnReordering
+                    ? {
+                        onMove: columnLayout.moveColumn,
+                        onDropFocus: keyboard.holdCellOf,
+                        labels: resolvedLabels,
+                      }
                     : undefined
                 }
                 getCellProps={keyboard.getCellProps}

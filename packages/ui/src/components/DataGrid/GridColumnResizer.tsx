@@ -205,8 +205,6 @@ export function GridColumnResizer({
       // Out of the tab order until its header's cell is entered; the grid sets this.
       tabIndex={-1}
       className={styles.resizeHandle}
-      // A press on a header control is not a press on the header: the sort leaves it alone.
-      data-header-control=""
       onFocus={readRenderedWidth}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

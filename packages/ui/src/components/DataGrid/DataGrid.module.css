@@ -229,6 +229,127 @@
 }
 
 /*
+ * A movable column's grip, before its label in the header's row: a native button the grid's
+ * control tab order owns. Where the pointer can hover it shows on the header's hover, while the
+ * header holds focus and while its column is picked up; elsewhere it always shows. It keeps its
+ * room while it is hidden, so the label never shifts.
+ */
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-4);
+  block-size: var(--space-5);
+  margin-inline-end: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-subtle);
+  flex: none;
+  align-self: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip svg {
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+}
+
+.grip:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+@media (hover: hover) {
+  .grip {
+    opacity: 0;
+  }
+
+  .headerCell:hover .grip,
+  .headerCell:focus-within .grip,
+  .headerCell[data-dragging] .grip {
+    opacity: 1;
+  }
+}
+
+/* While a column is picked up the band's cells slide aside to make its place; the picked-up
+   column's own cell marks the place it would drop at: tinted, in the tint's text colour, and
+   outlined in a dashed line of that colour. */
+.headerCell[data-reordering] {
+  transition-property: transform;
+  transition-duration: var(--motion-duration-1);
+  transition-timing-function: var(--motion-ease);
+}
+
+.headerCell[data-dragging] {
+  z-index: 1;
+  background: var(--color-selected-soft);
+  color: var(--color-selected-soft-text);
+  outline-width: var(--focus-ring-width);
+  outline-style: dashed;
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.headerCell[data-dragging] .grip {
+  cursor: grabbing;
+}
+
+/* The copy that follows a drag, portalled out of the table: the header's label on the band's
+   surface, raised above the rows. dnd-kit sizes its wrapper to the header cell. */
+.columnDragCopy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: grabbing;
+}
+
+.columnDragCopy > svg {
+  flex: none;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  color: var(--color-text-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headerCell[data-reordering] {
+    transition: none;
+  }
+}
+
+/* Forced colours drop the tint and the shadow: the grip takes the button text colour, the copy a
+   border, and the place a column would drop at keeps its outline in the highlight colour. */
+@media (forced-colors: active) {
+  .grip {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: ButtonText;
+  }
+
+  .columnDragCopy {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border: 1px solid CanvasText;
+  }
+
+  .headerCell[data-dragging] {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    outline-color: Highlight;
+  }
+}
+
+/*
  * The filter strip: the band's second row while the filters show, with a hairline under it. Its
  * cells paint nothing of their own but the pinned ones, below, over the band's surface.
  */

@@ -39,6 +39,21 @@ export interface DataGridLabels {
   resizeColumn: (columnName: string) => string;
   /** The text a screen reader reads for a column's width, in CSS pixels. */
   columnWidth: (width: number) => string;
+  /** Names a column's grip, the button that picks the column up to move it. */
+  moveColumn: (columnName: string) => string;
+  /** Describes every grip: how to move a column with the keyboard. */
+  moveColumnInstructions: string;
+  /**
+   * Announced as a column is picked up. Positions count the columns that can move (the visible,
+   * unpinned ones) from 1, and `count` is how many there are; the same in the three below.
+   */
+  columnPickedUp: (columnName: string, position: number, count: number) => string;
+  /** Announced as a picked-up column moves over another column's place. */
+  columnMovedOver: (columnName: string, position: number, count: number) => string;
+  /** Announced as a column is dropped. */
+  columnDropped: (columnName: string, position: number, count: number) => string;
+  /** Announced as a move is cancelled, with the place the column is back at. */
+  columnMoveCancelled: (columnName: string, position: number, count: number) => string;
   rowCount: (count: number) => string;
   loadedRowCount: (loaded: number, total: number) => string;
   /** Client mode while filters or search are active: the rows shown of every row. */
@@ -90,6 +105,17 @@ export const defaultDataGridLabels: DataGridLabels = {
   noVisibleColumns: 'All columns are hidden.',
   resizeColumn: (columnName) => `Resize ${columnName}`,
   columnWidth: (width) => `${width} pixels`,
+  moveColumn: (columnName) => `Move ${columnName}`,
+  moveColumnInstructions:
+    'To move a column, press Space to pick it up, use the arrow keys to move it, then press Space to drop it or Escape to cancel.',
+  columnPickedUp: (columnName, position, count) =>
+    `Picked up ${columnName}. Position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
+  columnMovedOver: (columnName, position, count) =>
+    `${columnName} moved to position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
+  columnDropped: (columnName, position, count) =>
+    `${columnName} dropped at position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
+  columnMoveCancelled: (columnName, position, count) =>
+    `Move cancelled. ${columnName} is back at position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
   rowCount: (count) => `${numberFormat.format(count)} ${count === 1 ? 'row' : 'rows'}`,
   loadedRowCount: (loaded, total) =>
     `Showing ${numberFormat.format(loaded)} of ${numberFormat.format(total)} rows`,
