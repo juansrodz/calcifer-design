@@ -144,6 +144,14 @@ export interface DataGridProps<Row extends RowData> {
    * Reports through `onColumnLayoutChange`.
    */
   enableColumnHiding?: boolean;
+  /**
+   * Adds a grip before each unpinned column's header label, to move the column among the other
+   * unpinned ones: drag it, or press Space on it, move it with the arrow keys and press Space to
+   * drop it (Escape cancels). Each step is announced. Pinned columns keep their place and show no
+   * grip. Only the header band slides while a column moves; the rows follow on the drop, which
+   * reports through `onColumnLayoutChange`.
+   */
+  enableColumnReordering?: boolean;
   loading?: boolean;
   /**
    * Replaces the default empty message. The grid announces `labels.empty` when it is empty, not
