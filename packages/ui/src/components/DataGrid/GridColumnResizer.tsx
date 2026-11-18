@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import styles from './DataGrid.module.css';
+import { isRightToLeft } from './direction';
 import type { DataGridLabels } from './labels';
 
 /** What an arrow key moves the width by, in CSS pixels, and what it moves with Shift. */
@@ -29,10 +30,6 @@ function swallowNextClick(ownerDocument: Document) {
   const swallow = (event: Event) => event.stopPropagation();
   ownerDocument.addEventListener('click', swallow, { capture: true, once: true });
   setTimeout(() => ownerDocument.removeEventListener('click', swallow, { capture: true }), 0);
-}
-
-function isRightToLeft(element: HTMLElement): boolean {
-  return getComputedStyle(element).direction === 'rtl';
 }
 
 export interface GridColumnResizerProps {

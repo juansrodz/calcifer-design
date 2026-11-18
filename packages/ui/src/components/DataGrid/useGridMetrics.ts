@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import styles from './DataGrid.module.css';
+import { isRightToLeft } from './direction';
 import { useLatest } from './useLatest';
 
 export interface GridMetrics {
@@ -77,7 +78,7 @@ export function useGridMetrics(
       const viewportHeight = scrollElement.clientHeight;
       const viewportWidth = scrollElement.clientWidth;
       const headerHeight = head.offsetHeight;
-      const rightToLeft = getComputedStyle(scrollElement).direction === 'rtl';
+      const rightToLeft = isRightToLeft(scrollElement);
       const pinnedColumnsReleased = arePinnedColumnsReleased(
         viewportWidth,
         head,

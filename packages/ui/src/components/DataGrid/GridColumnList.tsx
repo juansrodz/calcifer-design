@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { SearchField } from '../SearchField/SearchField';
+import { pinnedColumnIdsOf } from './columnLayout';
 import type { DataGridColumnDef } from './columns';
 import styles from './DataGrid.module.css';
 import type { DataGridLabels } from './labels';
-import { columnIdOf, columnNameOf } from './query';
+import { columnNameOf, columnsById } from './query';
 import type { DataGridColumnLayout } from './types';
 
 /** The list gets its search field when it holds this many columns. */
@@ -42,16 +43,15 @@ export function columnListItemsOf<Row extends RowData>(
   columns: readonly DataGridColumnDef<Row, unknown>[],
   layout: DataGridColumnLayout,
 ): GridColumnListItem[] {
-  const columnsById = new Map<string, DataGridColumnDef<Row, unknown>>();
-  for (const column of columns) {
-    const columnId = columnIdOf(column);
-    if (columnId !== undefined && !columnsById.has(columnId)) columnsById.set(columnId, column);
-  }
-  const pinnedIds = (position: 'start' | 'end') =>
-    [...columnsById].flatMap(([columnId, column]) => (column.pin === position ? [columnId] : []));
+  const definitionsById = columnsById(columns);
   const hiddenIds = new Set(layout.hidden);
-  return [...pinnedIds('start'), ...layout.order, ...pinnedIds('end')].flatMap((columnId) => {
-    const column = columnsById.get(columnId);
+  const orderedIds = [
+    ...pinnedColumnIdsOf(definitionsById, 'start'),
+    ...layout.order,
+    ...pinnedColumnIdsOf(definitionsById, 'end'),
+  ];
+  return orderedIds.flatMap((columnId) => {
+    const column = definitionsById.get(columnId);
     if (column === undefined) return [];
     return [
       {

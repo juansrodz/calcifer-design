@@ -1,8 +1,13 @@
 import type { ColumnPinningState, RowData } from '@tanstack/react-table';
 import { useMemo, useRef, useState } from 'react';
 import type { DataGridColumnDef } from './columns';
-import { isSameColumnLayout, moveColumnOver, normaliseColumnLayout } from './columnLayout';
-import { columnIdOf } from './query';
+import {
+  isSameColumnLayout,
+  moveColumnOver,
+  normaliseColumnLayout,
+  pinnedColumnIdsOf,
+} from './columnLayout';
+import { columnsById } from './query';
 import type { DataGridColumnLayout } from './types';
 import { useLatest } from './useLatest';
 
@@ -79,15 +84,14 @@ export function useColumnLayout<Row extends RowData>({
   };
 
   const tableState = useMemo<ColumnLayoutTableState>(() => {
-    const pinnedIds = (position: 'start' | 'end') =>
-      columns.flatMap((column) => {
-        const columnId = columnIdOf(column);
-        return column.pin === position && columnId !== undefined ? [columnId] : [];
-      });
+    const definitionsById = columnsById(columns);
     return {
       columnOrder: layout.order,
       columnVisibility: Object.fromEntries(layout.hidden.map((columnId) => [columnId, false])),
-      columnPinning: { start: pinnedIds('start'), end: pinnedIds('end') },
+      columnPinning: {
+        start: pinnedColumnIdsOf(definitionsById, 'start'),
+        end: pinnedColumnIdsOf(definitionsById, 'end'),
+      },
       columnSizing: layout.widths,
     };
   }, [layout, columns]);

@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { isRightToLeft } from './direction';
 
 export interface GridCellPosition {
   /**
@@ -350,7 +351,7 @@ export function useGridKeyboard({
 
     // Modified keys are left to the page (Alt+Left goes back), except Ctrl+Home and Ctrl+End.
     if (altKey || metaKey || shiftKey || (ctrlKey && key !== 'Home' && key !== 'End')) return;
-    const inRightToLeft = getComputedStyle(cell).direction === 'rtl';
+    const inRightToLeft = isRightToLeft(cell);
     // Up and down keep the column focus came in on, which a spanning cell covers but does not start.
     const columnIndex = covers(position, columnSpan, focusedCell)
       ? focusedCell.columnIndex

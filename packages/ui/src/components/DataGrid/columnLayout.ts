@@ -1,7 +1,7 @@
 import type { Column, RowData } from '@tanstack/react-table';
 import type { CSSProperties } from 'react';
 import type { DataGridColumnDef, DataGridFeatures } from './columns';
-import { columnIdOf } from './query';
+import { columnIdOf, columnsById } from './query';
 import type { DataGridColumnLayout } from './types';
 
 /** The narrowest and widest a column goes, in CSS pixels, unless its `minSize` or `maxSize` say. */
@@ -30,38 +30,44 @@ export function normaliseColumnLayout<Row extends RowData>(
   layout: Partial<DataGridColumnLayout> | undefined,
   columns: readonly DataGridColumnDef<Row, unknown>[],
 ): DataGridColumnLayout {
-  const columnsById = new Map<string, DataGridColumnDef<Row, unknown>>();
-  for (const column of columns) {
-    const columnId = columnIdOf(column);
-    if (columnId !== undefined && !columnsById.has(columnId)) columnsById.set(columnId, column);
-  }
+  const definitionsById = columnsById(columns);
   const order: string[] = [];
   const isOrdered = new Set<string>();
   const orderColumn = (columnId: string) => {
-    if (columnsById.get(columnId)?.pin !== undefined || isOrdered.has(columnId)) return;
+    if (definitionsById.get(columnId)?.pin !== undefined || isOrdered.has(columnId)) return;
     isOrdered.add(columnId);
     order.push(columnId);
   };
   for (const columnId of layout?.order ?? []) {
-    if (columnsById.has(columnId)) orderColumn(columnId);
+    if (definitionsById.has(columnId)) orderColumn(columnId);
   }
-  for (const columnId of columnsById.keys()) orderColumn(columnId);
+  for (const columnId of definitionsById.keys()) orderColumn(columnId);
 
   // In definition order, so that two layouts that hide the same columns are the same layout
   // whichever the user hid first.
   const hiddenIds = new Set(layout?.hidden);
-  const hidden = [...columnsById]
+  const hidden = [...definitionsById]
     .filter(([columnId, column]) => hiddenIds.has(columnId) && column.enableHiding !== false)
     .map(([columnId]) => columnId);
 
   const widths: Record<string, number> = {};
   for (const [columnId, width] of Object.entries(layout?.widths ?? {})) {
-    const column = columnsById.get(columnId);
+    const column = definitionsById.get(columnId);
     if (column !== undefined && Number.isFinite(width)) {
       widths[columnId] = clampColumnWidth(width, column);
     }
   }
   return { order, widths, hidden };
+}
+
+/** The ids of the columns pinned to `side`, in definition order. */
+export function pinnedColumnIdsOf<Row extends RowData>(
+  definitionsById: ReadonlyMap<string, DataGridColumnDef<Row, unknown>>,
+  side: 'start' | 'end',
+): string[] {
+  return [...definitionsById].flatMap(([columnId, column]) =>
+    column.pin === side ? [columnId] : [],
+  );
 }
 
 /**
@@ -114,13 +120,7 @@ export function columnPlacementsOf<Row extends RowData>(
   layout: DataGridColumnLayout,
   pinnedColumnsReleased = false,
 ): Map<string, ColumnPlacement> {
-  const definitionsById = new Map<string, DataGridColumnDef<Row, unknown>>();
-  for (const definition of definitions) {
-    const columnId = columnIdOf(definition);
-    if (columnId !== undefined && !definitionsById.has(columnId)) {
-      definitionsById.set(columnId, definition);
-    }
-  }
+  const definitionsById = columnsById(definitions);
   const placements = new Map<string, ColumnPlacement>();
   for (const column of visibleColumns) {
     const definition = definitionsById.get(column.id);
