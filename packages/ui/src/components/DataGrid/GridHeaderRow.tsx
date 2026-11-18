@@ -1,7 +1,7 @@
 import type { Header, RowData } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import a11yStyles from '../../styles/a11y.module.css';
-import type { ColumnPlacement } from './columnLayout';
+import type { ColumnPlacement } from './columnStyle';
 import type { DataGridColumnDef, DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';

@@ -7,7 +7,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { cellStyleOf, maxColumnWidth, minColumnWidth, type PinnedPlacement } from './columnLayout';
+import { maxColumnWidth, minColumnWidth } from './columnLayout';
+import { cellStyleOf, type PinnedPlacement } from './columnStyle';
 import type { DataGridColumnDef, DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridColumnResizer } from './GridColumnResizer';

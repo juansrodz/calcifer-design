@@ -1,7 +1,7 @@
 import { flexRender, type Row as TableRow, type RowData } from '@tanstack/react-table';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
-import { cellStyleOf, type ColumnPlacement } from './columnLayout';
+import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import { textValueOf, type DataGridColumnDef, type DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';

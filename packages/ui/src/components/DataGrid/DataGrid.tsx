@@ -13,14 +13,9 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
-import {
-  columnPlacementsOf,
-  defaultPinnedColumnWidth,
-  maxColumnWidth,
-  minColumnWidth,
-  pinnedColumnsWidthOf,
-} from './columnLayout';
+import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
+import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
 import { columnListItemsOf } from './GridColumnList';

@@ -1,5 +1,5 @@
 import type { Header, RowData } from '@tanstack/react-table';
-import { cellStyleOf, type ColumnPlacement } from './columnLayout';
+import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import type { DataGridColumnDef, DataGridColumnFilter, DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridChoiceFilter } from './GridChoiceFilter';
