@@ -18,28 +18,19 @@ interface PartRow {
 
 const columnHelper = createDataGridColumnHelper<PartRow>();
 
-// Built with `columns`, as the grid's own are, then held as the grid holds them.
-const definitions: DataGridColumnDef<PartRow>[] = columnHelper.columns([
-  columnHelper.accessor('sku', { header: 'SKU' }),
-  columnHelper.accessor('name', { header: 'Name', enableHiding: false }),
-  columnHelper.accessor('qty', { header: 'Qty', pin: 'end' }),
-  columnHelper.accessor('qty', { header: 'Qty' }),
-  columnHelper.accessor('sku', { header: 'SKU', minSize: 80, maxSize: 200 }),
-  columnHelper.accessor('sku', { header: 'SKU', size: 140 }),
-]);
+type HeldColumn = DataGridColumnDef<PartRow>;
 
-function definitionAt(index: number): DataGridColumnDef<PartRow> {
-  const definition = definitions[index];
-  if (!definition) throw new Error(`no column definition at ${index}`);
-  return definition;
-}
-
-const skuColumn = definitionAt(0);
-const nameColumn = definitionAt(1);
-const qtyColumn = definitionAt(2);
-const plainQtyColumn = definitionAt(3);
-const boundedColumn = definitionAt(4);
-const sizedColumn = definitionAt(5);
+// Built with `columns`, as the grid's own are, then held as the grid holds them. The assertion
+// names the six definitions it returns; a definition's own value type is not a held column's.
+const [skuColumn, nameColumn, qtyColumn, plainQtyColumn, boundedColumn, sizedColumn] =
+  columnHelper.columns([
+    columnHelper.accessor('sku', { header: 'SKU' }),
+    columnHelper.accessor('name', { header: 'Name', enableHiding: false }),
+    columnHelper.accessor('qty', { header: 'Qty', pin: 'end' }),
+    columnHelper.accessor('qty', { header: 'Qty' }),
+    columnHelper.accessor('sku', { header: 'SKU', minSize: 80, maxSize: 200 }),
+    columnHelper.accessor('sku', { header: 'SKU', size: 140 }),
+  ]) as [HeldColumn, HeldColumn, HeldColumn, HeldColumn, HeldColumn, HeldColumn];
 
 const emptyLayout = { order: [], widths: {}, hidden: [] };
 

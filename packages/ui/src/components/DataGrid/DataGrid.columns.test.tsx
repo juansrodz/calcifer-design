@@ -59,6 +59,13 @@ function ariaColIndexesOf(cells: HTMLElement[]): (string | null)[] {
   return cells.map((cell) => cell.getAttribute('aria-colindex'));
 }
 
+/** The filter strip's cells, while it shows: the second row's. */
+function filterStripCells(): HTMLElement[] {
+  const stripRow = screen.getAllByRole('row')[1];
+  if (!stripRow) throw new Error('no filter strip is rendered');
+  return [...stripRow.querySelectorAll<HTMLElement>('td')];
+}
+
 let restoreElementSize: () => void;
 
 beforeEach(() => {
@@ -99,11 +106,11 @@ describe('column layout', () => {
 
     await user.click(screen.getByRole('button', { name: 'Filters' }));
     const firstFilter = screen.getByRole('searchbox', { name: 'Filter by Name' });
-    const stripCells = screen.getAllByRole('row')[1]?.querySelectorAll<HTMLElement>('td');
+    const stripCells = filterStripCells();
     expect(stripCells).toHaveLength(8);
     // The checkbox column's cell first, then Name's, which holds the first filter, under Name.
-    expect(stripCells?.[1]).toContainElement(firstFilter);
-    expect(stripCells?.[1]).toHaveAttribute('aria-colindex', '2');
+    expect(stripCells[1]).toContainElement(firstFilter);
+    expect(stripCells[1]).toHaveAttribute('aria-colindex', '2');
     expect(headerNames()[1]).toBe('Name');
   });
 
@@ -141,9 +148,9 @@ describe('column layout', () => {
 
     // The strip shows the visible columns' cells.
     await user.click(screen.getByRole('button', { name: 'Filters, 1 active' }));
-    const stripCells = screen.getAllByRole('row')[1]?.querySelectorAll('td');
+    const stripCells = filterStripCells();
     expect(stripCells).toHaveLength(6);
-    expect(ariaColIndexesOf([...(stripCells ?? [])])).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(ariaColIndexesOf(stripCells)).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(screen.queryByRole('combobox', { name: 'Filter by Category' })).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Filter by Name' })).toBeInTheDocument();
   });
@@ -664,7 +671,7 @@ describe('widths and pinning', () => {
       ]),
     });
     await user.click(screen.getByRole('button', { name: 'Filters' }));
-    const stripCells = [...(screen.getAllByRole('row')[1]?.querySelectorAll('td') ?? [])];
+    const stripCells = filterStripCells();
     expect(stripCells).toHaveLength(3);
     const [skuCell, nameCell, statusCell] = stripCells;
     expect(skuCell).toHaveClass('filterCell', 'pinnedFilter', 'columnPinned');
@@ -754,7 +761,8 @@ describe('widths and pinning', () => {
       expect(pinnedRules[0]).toContain('outline-style: solid;');
       expect(pinnedRules[0]).toContain('outline-width: var(--focus-ring-width);');
       expect(pinnedRules[0]).toContain('outline-offset: calc(var(--focus-ring-width) * -1);');
-      // The row's own rule stays: it is the pinned rule's twin for the cells that do not stick.
+      // No pinned rule without the `:focus-visible` exception is left: it would give the focused
+      // pinned cell the row's outline in place of its focus ring.
       const strayRules = forcedColorsBodies.flatMap((body) =>
         blockBodies(
           body,
