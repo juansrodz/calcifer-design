@@ -140,10 +140,13 @@
   color: var(--color-text-subtle);
 }
 
-/* base.css already draws the ring on every `:focus-visible`; this adds the border the ring
-   sits against, so a focused field reads as focused and not merely outlined. */
+/* A focused field shows one border, in the focus colour: base.css's ring is pulled inward to lie
+   on the border instead of 2px outside it. It is still an outline, so forced colours keep it.
+   An invalid field's danger border sits under it while focused. */
 .control:focus-visible {
-  border-color: var(--color-accent);
+  border-color: var(--color-focus);
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .control[data-invalid] {
@@ -212,20 +215,20 @@
   cursor: text;
 }
 
-/* The wrapper takes the input's focus, so the ring is drawn once, around the pill, and the input
-   draws none (`.affixInput:focus-visible` below). The accent border is `.control:focus-visible`'s,
-   which a wrapper that is never itself focused cannot match. */
+/* The wrapper takes the input's focus, so the pill draws `.control:focus-visible`'s one border,
+   which a wrapper that is never itself focused cannot match, and the input draws none
+   (`.affixInput:focus-visible` below). */
 .affix:has(> .affixInput:focus-visible) {
-  border-color: var(--color-accent);
+  border-color: var(--color-focus);
   outline: var(--focus-ring-width) solid var(--color-focus);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /* `data-invalid` and `data-disabled` are written on the input, not on the wrapper, so the wrapper
    reads them through `:has`. Each rule repeats the two declarations of `.control[data-invalid]` and
    `.control[data-disabled]` above, which a bare input wears directly. Both weigh (0,3,0), the ring's
    weight, and sit after it, so an invalid focused field keeps its danger border here as it does
-   there. `SearchField`'s plain input carries neither attribute, and the pill's own `data-disabled`
+   there, under the focus outline. `SearchField`'s plain input carries neither attribute, and the pill's own `data-disabled`
    still reaches `.control[data-disabled]`. */
 .affix:has(> .affixInput[data-invalid]) {
   border-color: var(--color-danger-border);

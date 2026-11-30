@@ -2515,15 +2515,37 @@ const expectations: ReadonlyArray<Expectation> = [
     // The padding and the floor stay `.control`'s: a single-class re-declaration would tie with it.
     lacks: ['padding', 'min-height'],
   },
+  // A focused field shows one border in the focus colour: the outline lies on the border, not
+  // outside it, and no accent border sits inside a ring.
+  {
+    file: 'styles/field.module.css',
+    rule: /^\.control:focus-visible \{([^}]*)\}/m,
+    contains: [
+      'border-color: var(--color-focus);',
+      'outline: var(--focus-ring-width) solid var(--color-focus);',
+      'outline-offset: calc(-1 * var(--focus-ring-width));',
+    ],
+    lacks: ['--color-accent', '--focus-ring-offset'],
+  },
   {
     file: 'styles/field.module.css',
     rule: /^\.affix:has\(> \.affixInput:focus-visible\) \{([^}]*)\}/m,
     contains: [
-      'border-color: var(--color-accent);',
+      'border-color: var(--color-focus);',
       'outline: var(--focus-ring-width) solid var(--color-focus);',
-      'outline-offset: var(--focus-ring-offset);',
+      'outline-offset: calc(-1 * var(--focus-ring-width));',
     ],
-    lacks: [],
+    lacks: ['--color-accent', '--focus-ring-offset'],
+  },
+  {
+    file: 'components/Upload/Upload.module.css',
+    rule: /^\.input:focus-visible \+ \.face \{([^}]*)\}/m,
+    contains: [
+      'border-color: var(--color-focus);',
+      'outline: var(--focus-ring-width) solid var(--color-focus);',
+      'outline-offset: calc(-1 * var(--focus-ring-width));',
+    ],
+    lacks: ['--color-accent', '--focus-ring-offset'],
   },
   {
     file: 'styles/field.module.css',

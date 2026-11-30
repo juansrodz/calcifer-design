@@ -38,10 +38,11 @@
   line-height: var(--leading-snug);
 }
 
+/* One border in the focus colour, as a focused text field has (`field.module.css`). */
 .input:focus-visible + .face {
-  border-color: var(--color-accent);
+  border-color: var(--color-focus);
   outline: var(--focus-ring-width) solid var(--color-focus);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 @media (hover: hover) {
