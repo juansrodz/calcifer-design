@@ -193,6 +193,35 @@ export const HiddenClose: Story = {
 };
 
 /**
+ * No header close, and the dialog's own close is the body's first control, above a body long
+ * enough to scroll. Opened from the keyboard, focus lands on that close, not on the scrolling body.
+ */
+export const HiddenCloseLongBody: Story = {
+  args: {
+    closeHidden: true,
+    heading: 'Your month',
+    description: undefined,
+    children: (
+      <>
+        <Button variant="secondary" size="sm">
+          Dismiss
+        </Button>
+        {longBody}
+      </>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    within(canvasElement).getByRole('button', { name: 'Remove remote' }).focus();
+    await userEvent.keyboard('{Enter}');
+    const popup = await settledDialog();
+    await expect(within(popup).getByRole('region', { name: 'Your month' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(popup).getByRole('button', { name: 'Dismiss' })).toHaveFocus(),
+    );
+  },
+};
+
+/**
  * A consumer restyles the heading and the sheet's grab handle through five custom properties set
  * on a `ThemeScope` (whose portal host holds the popup) or a DOM ancestor of the popup. The popup
  * portals out of the story's own tree, so the story stylesheet reaches it by its `data-popup`

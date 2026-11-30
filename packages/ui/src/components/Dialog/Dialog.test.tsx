@@ -996,6 +996,50 @@ describe('Dialog', () => {
       const popup = await closeAndReopen();
       await waitFor(() => expect(within(popup).getByLabelText('Title')).toHaveFocus());
     });
+
+    describe('opening without a header close while the body overflows', () => {
+      beforeEach(() => {
+        contentHeight = 600;
+      });
+
+      it('focuses the first control inside the body, not the body', async () => {
+        render(
+          <Dialog heading="Results" closeHidden defaultOpen footer={<Button>Continue</Button>}>
+            <Button>Dismiss</Button>
+            <p>A long result.</p>
+          </Dialog>,
+        );
+        const popup = await screen.findByRole('dialog');
+        expect(popup.querySelector('.body')).toHaveAttribute('tabindex', '0');
+        await waitFor(() =>
+          expect(within(popup).getByRole('button', { name: 'Dismiss' })).toHaveFocus(),
+        );
+      });
+
+      it('still puts a header control first', async () => {
+        render(
+          <Dialog heading="Results" closeHidden defaultOpen headerEnd={<Button>More</Button>}>
+            <Button>Dismiss</Button>
+          </Dialog>,
+        );
+        const popup = await screen.findByRole('dialog');
+        await waitFor(() =>
+          expect(within(popup).getByRole('button', { name: 'More' })).toHaveFocus(),
+        );
+      });
+
+      it('focuses the body when it holds no control, not the footer', async () => {
+        render(
+          <Dialog heading="Terms" closeHidden defaultOpen footer={<Button>Accept</Button>}>
+            <p>Long terms.</p>
+          </Dialog>,
+        );
+        const popup = await screen.findByRole('dialog');
+        await waitFor(() =>
+          expect(within(popup).getByRole('region', { name: 'Terms' })).toHaveFocus(),
+        );
+      });
+    });
   });
 
   describe('without a header close', () => {
