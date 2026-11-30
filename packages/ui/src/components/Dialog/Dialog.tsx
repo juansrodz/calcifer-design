@@ -98,7 +98,7 @@ export interface DialogProps {
    * Escape and a press on the scrim still close the dialog, and `headerEnd` still renders. On a
    * sheet a touch swipe toward its edge (and Android's back gesture) closes it too; only a
    * controlled `open` can refuse that. With no close control the opening focus goes to the first
-   * tabbable control in the popup.
+   * tabbable control in the popup; a body that scrolls is passed over for a control inside it.
    */
   closeHidden?: boolean;
   /**
@@ -208,6 +208,56 @@ function holdRingBack(element: HTMLElement): () => void {
   return lift;
 }
 
+/** The elements Base UI weighs as Tab stops. */
+const TAB_STOP_CANDIDATES = [
+  'a[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  'iframe',
+  '[tabindex]',
+  '[contenteditable]:not([contenteditable="false"])',
+  'audio[controls]',
+  'video[controls]',
+].join(', ');
+
+function isTabStop(element: HTMLElement): boolean {
+  return (
+    element.tabIndex >= 0 &&
+    !element.matches(':disabled') &&
+    element.closest('[inert]') === null &&
+    (element.checkVisibility?.() ?? true)
+  );
+}
+
+/**
+ * The first Tab stop in `popup` up to the end of a scrolling `body`, stepping past the body
+ * itself, so a control inside it opens with focus rather than the scroller. Null when the body
+ * is no Tab stop, or nothing before its end is one.
+ */
+function firstControlThroughBody(popup: HTMLElement, body: HTMLElement | null): HTMLElement | null {
+  if (body === null || !isTabStop(body)) {
+    return null;
+  }
+  for (const candidate of popup.querySelectorAll<HTMLElement>(TAB_STOP_CANDIDATES)) {
+    if (candidate === body) {
+      continue;
+    }
+    const pastBody =
+      (body.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+      !body.contains(candidate);
+    if (pastBody) {
+      return null;
+    }
+    if (isTabStop(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /** The padding hooks each placement reads. */
 const PADDING_HOOKS = {
   bottom: ['--sheet-padding-block-start', '--sheet-padding-inline', '--sheet-handle-gap'],
@@ -275,7 +325,8 @@ export function Dialog({
   // Base UI's own rule focuses the first tabbable control on open, which would be a slot button
   // whenever `headerEnd` holds one, and the popup itself on a touch open (so a phone sheet opens
   // with no ring on the close circle). This keeps the touch rule and otherwise targets the close
-  // control; with `closeHidden` the ref is empty and `true` hands the choice back to Base UI.
+  // control. With `closeHidden` it is the first control through the body, past a scrolling body
+  // itself, and failing that `true` hands the choice back to Base UI.
   // Base UI passes the open's interaction type, `''` when no trigger saw it.
   const initialFocus = (interactionType: string) => {
     endQuiet();
@@ -293,7 +344,12 @@ export function Dialog({
       ownerDocument.addEventListener('keydown', disarm, true);
       disarmQuietRef.current = disarm;
     }
-    return interactionType === 'touch' ? popup : (closeRef.current ?? true);
+    if (interactionType === 'touch') {
+      return popup;
+    }
+    const firstControl =
+      popup === null ? null : firstControlThroughBody(popup, bodyElementRef.current);
+    return closeRef.current ?? firstControl ?? true;
   };
   const holdOpeningRingBack = (event: FocusEvent<HTMLDivElement>) => {
     const disarm = disarmQuietRef.current;
@@ -340,7 +396,15 @@ export function Dialog({
   // scroll text that holds no control of its own (Safari makes no scroller focusable). A body that
   // fits adds no stop. The heading's id is ours so the body can point at it.
   const titleId = useId();
-  const [bodyRef, bodyOverflows] = useOverflowFocusable<HTMLDivElement>();
+  const [measureBody, bodyOverflows] = useOverflowFocusable<HTMLDivElement>();
+  const bodyElementRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useCallback(
+    (body: HTMLDivElement | null) => {
+      bodyElementRef.current = body;
+      measureBody(body);
+    },
+    [measureBody],
+  );
   const contentProps = {
     showHandle: sheetSide === 'bottom',
     heading,
