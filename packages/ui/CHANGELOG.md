@@ -1,5 +1,12 @@
 # @calcifer-design/ui
 
+## 0.16.3
+
+### Patch Changes
+
+- 499d5c8: A focused text field, select trigger or upload zone now shows one border in the focus colour,
+  drawn on the field's edge, in place of an accent border inside an offset focus ring.
+
 ## 0.16.2
 
 ### Patch Changes
