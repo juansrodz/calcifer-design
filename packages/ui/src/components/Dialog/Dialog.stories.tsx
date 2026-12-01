@@ -746,7 +746,7 @@ export const SheetFollowsTheFinger: Story = {
   play: async () => {
     const popup = await settledDialog();
     const restTop = popup.getBoundingClientRect().top;
-    // 2 px moves, so the swipe starts within a move of the 6 px wait.
+    // 2 px moves: the popup trails the finger by the 6 px wait plus at most one move.
     const drag = await swipeStage(popup, { deltaY: 80, steps: 41 });
     const moved = popup.getBoundingClientRect().top - restTop;
     await expect(moved).toBeGreaterThanOrEqual(80 - 8);
@@ -911,6 +911,27 @@ export const SheetContentOptsOutOfSwipe: Story = {
   },
 };
 
+/**
+ * The touch events `gesture` sends, caught at the window on the way down so no handler can hide
+ * one by stopping it. The browser sends no click after a tap whose touch events were cancelled.
+ */
+async function recordTouches(gesture: () => Promise<void>): Promise<Event[]> {
+  const touches: Event[] = [];
+  const recordTouch = (event: Event) => touches.push(event);
+  const touchTypes = ['touchstart', 'touchmove', 'touchend'];
+  for (const type of touchTypes) {
+    window.addEventListener(type, recordTouch, { capture: true });
+  }
+  try {
+    await gesture();
+  } finally {
+    for (const type of touchTypes) {
+      window.removeEventListener(type, recordTouch, { capture: true });
+    }
+  }
+  return touches;
+}
+
 /** The footer button's own handler, which the tap story counts. */
 const registerClick = fn();
 
@@ -925,18 +946,7 @@ export const SheetTapIsNotASwipe: Story = {
     registerClick.mockClear();
     const popup = await settledDialog();
     const button = within(popup).getByRole('button', { name: 'Register the remote' });
-    // Caught at the window on the way down, so no handler can hide an event by stopping it. The
-    // browser sends no click after a tap whose touchstart or touchend was cancelled.
-    const touches: Event[] = [];
-    const recordTouch = (event: Event) => touches.push(event);
-    window.addEventListener('touchstart', recordTouch, { capture: true });
-    window.addEventListener('touchend', recordTouch, { capture: true });
-    try {
-      await tap(button);
-    } finally {
-      window.removeEventListener('touchstart', recordTouch, { capture: true });
-      window.removeEventListener('touchend', recordTouch, { capture: true });
-    }
+    const touches = await recordTouches(() => tap(button));
     await expect(touches.map((touch) => touch.type)).toEqual(['touchstart', 'touchend']);
     await expect(touches.filter((touch) => touch.defaultPrevented)).toEqual([]);
     // A stand-in for the click the browser sends after an uncancelled tap.
@@ -1018,32 +1028,15 @@ export const SideSheetRightToLeftSwipesLeft: Story = {
   play: playSideSwipe('left'),
 };
 
-/** A finger's drift during a tap: a couple of px, under the 6 px a swipe has to travel to start. */
-const BOTTOM_TAP_DRIFT: SwipeOptions = { deltaX: 1, deltaY: 2, durationMs: 80, steps: 2 };
-const SIDE_TAP_DRIFT: SwipeOptions = { deltaX: 2, deltaY: 1, durationMs: 80, steps: 2 };
-
 /**
- * A tap that drifts a little on a footer button cancels none of its touch events (iOS sends no
- * click after a cancelled touchmove), and the sheet neither moves nor closes.
+ * A tap on the footer button that drifts a couple of px, under the 6 px a swipe needs to start,
+ * cancels no touch event (iOS sends no click after a cancelled touchmove) and the sheet stays put.
  */
 function playTapWithDrift(drift: SwipeOptions): Story['play'] {
   return async ({ args }) => {
     const popup = await settledDialog();
     const button = within(popup).getByRole('button', { name: 'Register the remote' });
-    // Caught at the window on the way down, before Drawer's own document listener.
-    const touches: Event[] = [];
-    const recordTouch = (event: Event) => touches.push(event);
-    const touchTypes = ['touchstart', 'touchmove', 'touchend'];
-    for (const type of touchTypes) {
-      window.addEventListener(type, recordTouch, { capture: true });
-    }
-    try {
-      await swipe(button, drift);
-    } finally {
-      for (const type of touchTypes) {
-        window.removeEventListener(type, recordTouch, { capture: true });
-      }
-    }
+    const touches = await recordTouches(() => swipe(button, drift));
     await expect(touches.map((touch) => touch.type)).toEqual([
       'touchstart',
       'touchmove',
@@ -1063,14 +1056,14 @@ const tapFooter = <Button>Register the remote</Button>;
 export const SheetTapWithDriftKeepsItsClick: Story = {
   ...swipeStory,
   args: { ...swipeArgs(), footer: tapFooter },
-  play: playTapWithDrift(BOTTOM_TAP_DRIFT),
+  play: playTapWithDrift({ deltaX: 1, deltaY: 2, durationMs: 80, steps: 2 }),
 };
 
 /** So does a side sheet. */
 export const SideSheetTapWithDriftKeepsItsClick: Story = {
   ...sideSwipeStory,
   args: { ...sideSwipeArgs(), footer: tapFooter },
-  play: playTapWithDrift(SIDE_TAP_DRIFT),
+  play: playTapWithDrift({ deltaX: 2, deltaY: 1, durationMs: 80, steps: 2 }),
 };
 
 /**
