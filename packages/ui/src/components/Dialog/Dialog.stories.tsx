@@ -879,6 +879,38 @@ export const SheetScrollsBeforeSwipe: Story = {
   },
 };
 
+/** With the body at its top, a long drag down on the body swipes the sheet closed. */
+export const SheetSwipesFromTheBodyTop: Story = {
+  ...swipeStory,
+  args: { ...swipeArgs(), children: longBody },
+  play: async ({ args }) => {
+    const popup = await settledDialog();
+    const body = within(popup).getByRole('region');
+    await expect(body.scrollTop).toBe(0);
+    await swipe(body, downDrag(popup));
+    await waitForSwipeClose(args.onOpenChange);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  },
+};
+
+/** Content marked `data-base-ui-swipe-ignore=""` inside the sheet still takes no swipe. */
+export const SheetContentOptsOutOfSwipe: Story = {
+  ...swipeStory,
+  args: {
+    ...swipeArgs(),
+    children: <p data-base-ui-swipe-ignore="">Drag here and the sheet stays put</p>,
+  },
+  play: async ({ args }) => {
+    const popup = await settledDialog();
+    const restTop = popup.getBoundingClientRect().top;
+    const optedOut = within(popup).getByText('Drag here and the sheet stays put');
+    await swipe(optedOut, downDrag(popup));
+    await expect(popup).not.toHaveAttribute('data-swiping');
+    await expect(popup.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+  },
+};
+
 /** The footer button's own handler, which the tap story counts. */
 const registerClick = fn();
 
