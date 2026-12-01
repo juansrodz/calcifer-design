@@ -736,22 +736,28 @@ export const SheetSwipeToDismiss: Story = {
   play: playSwipeToDismiss,
 };
 
-/** Mid-drag the popup is translated by the drag, with no transition running on transform. */
+/**
+ * Mid-drag the popup is translated by the drag, less the few px Drawer waits out before it takes a
+ * move as a swipe, with no transition running on transform.
+ */
 export const SheetFollowsTheFinger: Story = {
   ...swipeStory,
   args: swipeArgs(),
   play: async () => {
     const popup = await settledDialog();
     const restTop = popup.getBoundingClientRect().top;
-    const drag = await swipeStage(popup, { deltaY: 80 });
-    await expect(popup.getBoundingClientRect().top - restTop).toBeCloseTo(80, -1);
+    // 2 px moves, so the swipe starts within a move of the 6 px wait.
+    const drag = await swipeStage(popup, { deltaY: 80, steps: 41 });
+    const moved = popup.getBoundingClientRect().top - restTop;
+    await expect(moved).toBeGreaterThanOrEqual(80 - 8);
+    await expect(moved).toBeLessThanOrEqual(80);
     await expect(
       popup.getAnimations().filter((animation) => animation instanceof CSSTransition),
     ).toHaveLength(0);
     // The scrim lightens with the share of the sheet dragged away.
     const scrim = sheetScrim();
     await expect(Number(getComputedStyle(scrim).opacity)).toBeCloseTo(
-      1 - 80 / popup.offsetHeight,
+      1 - moved / popup.offsetHeight,
       2,
     );
     await drag.release();
@@ -978,6 +984,61 @@ export const SideSheetRightToLeftSwipesLeft: Story = {
   args: { ...SideSheetRightToLeft.args, onOpenChange: fn() },
   globals: sideSwipeStory.globals,
   play: playSideSwipe('left'),
+};
+
+/** A finger's drift during a tap: a couple of px, under the 6 px a swipe has to travel to start. */
+const BOTTOM_TAP_DRIFT: SwipeOptions = { deltaX: 1, deltaY: 2, durationMs: 80, steps: 2 };
+const SIDE_TAP_DRIFT: SwipeOptions = { deltaX: 2, deltaY: 1, durationMs: 80, steps: 2 };
+
+/**
+ * A tap that drifts a little on a footer button cancels none of its touch events (iOS sends no
+ * click after a cancelled touchmove), and the sheet neither moves nor closes.
+ */
+function playTapWithDrift(drift: SwipeOptions): Story['play'] {
+  return async ({ args }) => {
+    const popup = await settledDialog();
+    const button = within(popup).getByRole('button', { name: 'Register the remote' });
+    // Caught at the window on the way down, before Drawer's own document listener.
+    const touches: Event[] = [];
+    const recordTouch = (event: Event) => touches.push(event);
+    const touchTypes = ['touchstart', 'touchmove', 'touchend'];
+    for (const type of touchTypes) {
+      window.addEventListener(type, recordTouch, { capture: true });
+    }
+    try {
+      await swipe(button, drift);
+    } finally {
+      for (const type of touchTypes) {
+        window.removeEventListener(type, recordTouch, { capture: true });
+      }
+    }
+    await expect(touches.map((touch) => touch.type)).toEqual([
+      'touchstart',
+      'touchmove',
+      'touchmove',
+      'touchend',
+    ]);
+    await expect(touches.filter((touch) => touch.defaultPrevented)).toEqual([]);
+    await expect(popup).not.toHaveAttribute('data-swiping');
+    await expect(screen.getByRole('dialog')).toBe(popup);
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+  };
+}
+
+const tapFooter = <Button>Register the remote</Button>;
+
+/** A bottom sheet that fits without scrolling keeps a drifting tap's click. */
+export const SheetTapWithDriftKeepsItsClick: Story = {
+  ...swipeStory,
+  args: { ...swipeArgs(), footer: tapFooter },
+  play: playTapWithDrift(BOTTOM_TAP_DRIFT),
+};
+
+/** So does a side sheet. */
+export const SideSheetTapWithDriftKeepsItsClick: Story = {
+  ...sideSwipeStory,
+  args: { ...sideSwipeArgs(), footer: tapFooter },
+  play: playTapWithDrift(SIDE_TAP_DRIFT),
 };
 
 /**

@@ -467,8 +467,13 @@ export function Dialog({
           <Drawer.Portal container={container}>
             <Drawer.Backdrop {...backdropProps} style={SCRIM_TAKES_PRESSES} />
             <Drawer.Viewport {...viewportProps}>
-              {/* `data-drawer-content`: Drawer skips mouse and pen drags, so only touch swipes. */}
-              <Drawer.Popup {...popupProps} data-drawer-content="">
+              {/* `data-drawer-content`: only touch swipes. The cross-axis ignore makes Drawer wait
+                  out a tap's drift, as iOS drops the click of a tap whose move it cancelled. */}
+              <Drawer.Popup
+                {...popupProps}
+                data-drawer-content=""
+                data-base-ui-swipe-ignore={swipeDirection === 'down' ? 'x' : 'y'}
+              >
                 <DialogContent parts={DRAWER_PARTS} {...contentProps} />
               </Drawer.Popup>
             </Drawer.Viewport>
