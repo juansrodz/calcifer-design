@@ -736,22 +736,28 @@ export const SheetSwipeToDismiss: Story = {
   play: playSwipeToDismiss,
 };
 
-/** Mid-drag the popup is translated by the drag, with no transition running on transform. */
+/**
+ * Mid-drag the popup is translated by the drag, less the few px Drawer waits out before it takes a
+ * move as a swipe, with no transition running on transform.
+ */
 export const SheetFollowsTheFinger: Story = {
   ...swipeStory,
   args: swipeArgs(),
   play: async () => {
     const popup = await settledDialog();
     const restTop = popup.getBoundingClientRect().top;
-    const drag = await swipeStage(popup, { deltaY: 80 });
-    await expect(popup.getBoundingClientRect().top - restTop).toBeCloseTo(80, -1);
+    // 2 px moves: the popup trails the finger by the 6 px wait plus at most one move.
+    const drag = await swipeStage(popup, { deltaY: 80, steps: 41 });
+    const moved = popup.getBoundingClientRect().top - restTop;
+    await expect(moved).toBeGreaterThanOrEqual(80 - 8);
+    await expect(moved).toBeLessThanOrEqual(80);
     await expect(
       popup.getAnimations().filter((animation) => animation instanceof CSSTransition),
     ).toHaveLength(0);
     // The scrim lightens with the share of the sheet dragged away.
     const scrim = sheetScrim();
     await expect(Number(getComputedStyle(scrim).opacity)).toBeCloseTo(
-      1 - 80 / popup.offsetHeight,
+      1 - moved / popup.offsetHeight,
       2,
     );
     await drag.release();
@@ -873,6 +879,59 @@ export const SheetScrollsBeforeSwipe: Story = {
   },
 };
 
+/** With the body at its top, a long drag down on the body swipes the sheet closed. */
+export const SheetSwipesFromTheBodyTop: Story = {
+  ...swipeStory,
+  args: { ...swipeArgs(), children: longBody },
+  play: async ({ args }) => {
+    const popup = await settledDialog();
+    const body = within(popup).getByRole('region');
+    await expect(body.scrollTop).toBe(0);
+    await swipe(body, downDrag(popup));
+    await waitForSwipeClose(args.onOpenChange);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  },
+};
+
+/** Content marked `data-base-ui-swipe-ignore=""` inside the sheet still takes no swipe. */
+export const SheetContentOptsOutOfSwipe: Story = {
+  ...swipeStory,
+  args: {
+    ...swipeArgs(),
+    children: <p data-base-ui-swipe-ignore="">Drag here and the sheet stays put</p>,
+  },
+  play: async ({ args }) => {
+    const popup = await settledDialog();
+    const restTop = popup.getBoundingClientRect().top;
+    const optedOut = within(popup).getByText('Drag here and the sheet stays put');
+    await swipe(optedOut, downDrag(popup));
+    await expect(popup).not.toHaveAttribute('data-swiping');
+    await expect(popup.getBoundingClientRect().top).toBeCloseTo(restTop, 0);
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * The touch events `gesture` sends, caught at the window on the way down so no handler can hide
+ * one by stopping it. The browser sends no click after a tap whose touch events were cancelled.
+ */
+async function recordTouches(gesture: () => Promise<void>): Promise<Event[]> {
+  const touches: Event[] = [];
+  const recordTouch = (event: Event) => touches.push(event);
+  const touchTypes = ['touchstart', 'touchmove', 'touchend'];
+  for (const type of touchTypes) {
+    window.addEventListener(type, recordTouch, { capture: true });
+  }
+  try {
+    await gesture();
+  } finally {
+    for (const type of touchTypes) {
+      window.removeEventListener(type, recordTouch, { capture: true });
+    }
+  }
+  return touches;
+}
+
 /** The footer button's own handler, which the tap story counts. */
 const registerClick = fn();
 
@@ -887,18 +946,7 @@ export const SheetTapIsNotASwipe: Story = {
     registerClick.mockClear();
     const popup = await settledDialog();
     const button = within(popup).getByRole('button', { name: 'Register the remote' });
-    // Caught at the window on the way down, so no handler can hide an event by stopping it. The
-    // browser sends no click after a tap whose touchstart or touchend was cancelled.
-    const touches: Event[] = [];
-    const recordTouch = (event: Event) => touches.push(event);
-    window.addEventListener('touchstart', recordTouch, { capture: true });
-    window.addEventListener('touchend', recordTouch, { capture: true });
-    try {
-      await tap(button);
-    } finally {
-      window.removeEventListener('touchstart', recordTouch, { capture: true });
-      window.removeEventListener('touchend', recordTouch, { capture: true });
-    }
+    const touches = await recordTouches(() => tap(button));
     await expect(touches.map((touch) => touch.type)).toEqual(['touchstart', 'touchend']);
     await expect(touches.filter((touch) => touch.defaultPrevented)).toEqual([]);
     // A stand-in for the click the browser sends after an uncancelled tap.
@@ -978,6 +1026,44 @@ export const SideSheetRightToLeftSwipesLeft: Story = {
   args: { ...SideSheetRightToLeft.args, onOpenChange: fn() },
   globals: sideSwipeStory.globals,
   play: playSideSwipe('left'),
+};
+
+/**
+ * A tap on the footer button that drifts a couple of px, under the 6 px a swipe needs to start,
+ * cancels no touch event (iOS sends no click after a cancelled touchmove) and the sheet stays put.
+ */
+function playTapWithDrift(drift: SwipeOptions): Story['play'] {
+  return async ({ args }) => {
+    const popup = await settledDialog();
+    const button = within(popup).getByRole('button', { name: 'Register the remote' });
+    const touches = await recordTouches(() => swipe(button, drift));
+    await expect(touches.map((touch) => touch.type)).toEqual([
+      'touchstart',
+      'touchmove',
+      'touchmove',
+      'touchend',
+    ]);
+    await expect(touches.filter((touch) => touch.defaultPrevented)).toEqual([]);
+    await expect(popup).not.toHaveAttribute('data-swiping');
+    await expect(screen.getByRole('dialog')).toBe(popup);
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+  };
+}
+
+const tapFooter = <Button>Register the remote</Button>;
+
+/** A bottom sheet that fits without scrolling keeps a drifting tap's click. */
+export const SheetTapWithDriftKeepsItsClick: Story = {
+  ...swipeStory,
+  args: { ...swipeArgs(), footer: tapFooter },
+  play: playTapWithDrift({ deltaX: 1, deltaY: 2, durationMs: 80, steps: 2 }),
+};
+
+/** So does a side sheet. */
+export const SideSheetTapWithDriftKeepsItsClick: Story = {
+  ...sideSwipeStory,
+  args: { ...sideSwipeArgs(), footer: tapFooter },
+  play: playTapWithDrift({ deltaX: 2, deltaY: 1, durationMs: 80, steps: 2 }),
 };
 
 /**

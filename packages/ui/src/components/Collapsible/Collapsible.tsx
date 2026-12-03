@@ -29,9 +29,9 @@ export interface CollapsibleProps {
   /** Called with the next state each time the trigger asks to change it. */
   onOpenChange?: (open: boolean) => void;
   /**
-   * The trigger stays in the tab order, announced as disabled, and does nothing. This is Base UI's
-   * `disabled`: a native `disabled` button would drop out of the tab order, and a keyboard user
-   * would not learn the row exists.
+   * The trigger stays in the tab order, announced as disabled, and does nothing. A native
+   * `disabled` button would drop out of the tab order, and a keyboard user would not learn the row
+   * exists.
    */
   disabled?: boolean;
   /**
@@ -114,10 +114,23 @@ export function Collapsible({
       open={open}
       defaultOpen={defaultOpen}
       disabled={disabled}
-      onOpenChange={(nextOpen) => onOpenChange?.(nextOpen)}
+      onOpenChange={(nextOpen, eventDetails) => {
+        if (disabled) {
+          eventDetails.cancel();
+          return;
+        }
+        onOpenChange?.(nextOpen);
+      }}
     >
       <Heading className={styles.heading}>
-        <BaseCollapsible.Trigger className={styles.trigger} aria-controls={panelId}>
+        {/* Base UI makes a disabled trigger a native `disabled` button, out of the tab order, so
+            the trigger is left enabled and the root refuses the change instead. */}
+        <BaseCollapsible.Trigger
+          className={styles.trigger}
+          aria-controls={panelId}
+          disabled={false}
+          aria-disabled={disabled || undefined}
+        >
           <span className={styles.label}>{heading}</span>
           {/* A browser draws no space between flex items, but the accessible name joins the label
               and the aside only with this text node (jsdom computes both spans as inline). The
