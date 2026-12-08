@@ -29,6 +29,16 @@ export interface ToastOptions {
   /** Reusing an id updates that toast in place and restarts its dismiss timer. */
   id?: string;
   action?: ToastAction;
+  /**
+   * A second button after `action`, such as Undo; with both, the buttons share a row under the text.
+   * Pressing it runs `onClick` and closes the toast; `action` leaves closing to its handler, as before.
+   */
+  secondaryAction?: ToastAction;
+}
+
+/** What the manager keeps in a toast's `data`, for the parts Base UI has no field for. */
+interface ToastData {
+  secondaryAction?: ToastAction;
 }
 
 /**
@@ -53,13 +63,14 @@ export interface ToastManager {
 }
 
 function toBaseOptions(options: Partial<ToastOptions>) {
-  const { tone, action, ...rest } = options;
+  const { tone, action, secondaryAction, ...rest } = options;
   return {
     ...rest,
     ...(tone === undefined ? {} : { type: tone }),
     ...(action === undefined
       ? {}
       : { actionProps: { children: action.label, onClick: action.onClick } }),
+    ...(secondaryAction === undefined ? {} : { data: { secondaryAction } satisfies ToastData }),
   };
 }
 
@@ -101,30 +112,57 @@ export interface ToastRegionProps {
 /**
  * `Toast.Title`, `Toast.Description` and `Toast.Action` each render `null` when the toast
  * carries no such field, so all four parts are rendered unconditionally and the manager's
- * options decide what appears.
+ * options decide what appears. The secondary action has no Base UI part, so it is a plain
+ * button, drawn only when the toast carries one.
  */
 function ToastList({ closeLabel }: { closeLabel: string }) {
-  const { toasts } = BaseToast.useToastManager();
-  return toasts.map((toastObject) => (
-    <BaseToast.Root key={toastObject.id} toast={toastObject} className={styles.toast}>
-      <BaseToast.Content className={styles.content}>
-        <BaseToast.Title className={styles.heading} />
-        <BaseToast.Description className={styles.description} />
-      </BaseToast.Content>
-      <BaseToast.Action className={styles.action} />
-      {/* The library's own control, rendered through Base UI's `render` prop so the toast keeps
+  const { toasts, close } = BaseToast.useToastManager<ToastData>();
+  return toasts.map((toastObject) => {
+    const secondaryAction = toastObject.data?.secondaryAction;
+    const hasTwoActions = toastObject.actionProps !== undefined && secondaryAction !== undefined;
+    return (
+      <BaseToast.Root
+        key={toastObject.id}
+        toast={toastObject}
+        className={styles.toast}
+        data-two-actions={hasTwoActions ? '' : undefined}
+      >
+        <BaseToast.Content className={styles.content}>
+          <BaseToast.Title className={styles.heading} />
+          <BaseToast.Description className={styles.description} />
+        </BaseToast.Content>
+        <BaseToast.Action className={styles.action} />
+        {secondaryAction === undefined ? null : (
+          <button
+            type="button"
+            className={styles.action}
+            onClick={() => {
+              secondaryAction.onClick();
+              close(toastObject.id);
+            }}
+          >
+            {secondaryAction.label}
+          </button>
+        )}
+        {/* The library's own control, rendered through Base UI's `render` prop so the toast keeps
           exactly one close button's worth of styling. Base UI's props merge onto it, including
           the `aria-hidden` it sets while the stack is collapsed and unfocused; `IconButton`
           applies `aria-label` after that merge, so `closeLabel` still names the control. */}
-      <BaseToast.Close
-        render={
-          <IconButton label={closeLabel} variant="ghost" size="sm">
-            <CloseIcon />
-          </IconButton>
-        }
-      />
-    </BaseToast.Root>
-  ));
+        <BaseToast.Close
+          render={
+            <IconButton
+              label={closeLabel}
+              variant="ghost"
+              size="sm"
+              className={hasTwoActions ? styles.close : undefined}
+            >
+              <CloseIcon />
+            </IconButton>
+          }
+        />
+      </BaseToast.Root>
+    );
+  });
 }
 
 /**
