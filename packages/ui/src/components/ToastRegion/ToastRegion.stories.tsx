@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
+import { expect, screen, userEvent, within } from 'storybook/test';
 import { Button } from '../Button/Button';
 import { ToastRegion, createToastManager } from './ToastRegion';
 
@@ -66,4 +67,35 @@ export const Danger: Story = {
       <ToastRegion {...args} />
     </>
   ),
+};
+
+/** Two buttons side by side, such as Add details and Undo; either one closes the toast. */
+export const WithTwoActions: Story = {
+  render: (args) => (
+    <>
+      <Button
+        variant="secondary"
+        onClick={() =>
+          args.manager.add({
+            title: 'You’re bringing Mango sago.',
+            tone: 'success',
+            timeout: 0,
+            action: { label: 'Add details', onClick: () => undefined },
+            secondaryAction: { label: 'Undo', onClick: () => undefined },
+          })
+        }
+      >
+        Claim a spot
+      </Button>
+      <ToastRegion {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Claim a spot' }));
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    const buttonNames = within(region)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    await expect(buttonNames).toEqual(['Add details', 'Undo']);
+  },
 };

@@ -6,12 +6,13 @@ import { axeDocument } from '../../../test/axe';
 import { ToastRegion, createToastManager } from './ToastRegion';
 import * as stories from './ToastRegion.stories';
 
-const { Default, Danger } = composeStories(stories);
+const { Default, Danger, WithTwoActions } = composeStories(stories);
 
 describe('ToastRegion', () => {
   it.each([
     ['Default', Default],
     ['Danger', Danger],
+    ['WithTwoActions', WithTwoActions],
   ])('%s has no axe violations', async (_name, Story) => {
     render(<Story />);
     expect(await axeDocument()).toHaveNoViolations();
@@ -55,6 +56,71 @@ describe('ToastRegion', () => {
     const region = await screen.findByRole('region', { name: 'Notifications' });
     await userEvent.click(within(region).getByRole('button', { name: 'Undo' }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders both actions in order', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'You’re bringing Mango sago.',
+      action: { label: 'Add details', onClick: () => undefined },
+      secondaryAction: { label: 'Undo', onClick: () => undefined },
+    });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    const buttonNames = within(region)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(buttonNames).toEqual(['Add details', 'Undo']);
+  });
+
+  it('has no axe violations with both actions showing', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'You’re bringing Mango sago.',
+      action: { label: 'Add details', onClick: () => undefined },
+      secondaryAction: { label: 'Undo', onClick: () => undefined },
+    });
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(await axeDocument()).toHaveNoViolations();
+  });
+
+  it('the secondary action calls its handler and closes the toast', async () => {
+    const manager = createToastManager();
+    const onUndo = vi.fn();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'You’re bringing Mango sago.',
+      action: { label: 'Add details', onClick: () => undefined },
+      secondaryAction: { label: 'Undo', onClick: onUndo },
+    });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    await userEvent.click(within(region).getByRole('button', { name: 'Undo' }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByText('You’re bringing Mango sago.')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('a toast without secondaryAction renders one action', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'Remote removed',
+      action: { label: 'Undo', onClick: () => undefined },
+    });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region).getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('adds a secondary action to a toast through update', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} />);
+    const identifier = manager.add({ title: 'Saving', timeout: 0 });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region).queryAllByRole('button')).toHaveLength(0);
+    manager.update(identifier, { secondaryAction: { label: 'Undo', onClick: () => undefined } });
+    expect(await within(region).findByRole('button', { name: 'Undo' })).toBeInTheDocument();
   });
 
   it('closes from the close control, which is reachable by its label while the stack is collapsed', async () => {
