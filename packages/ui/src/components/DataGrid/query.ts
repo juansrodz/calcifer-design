@@ -69,7 +69,8 @@ Object.freeze(emptyDataGridQuery.sorting);
 Object.freeze(emptyDataGridQuery.filters);
 Object.freeze(emptyDataGridQuery);
 
-function columnsById<Row extends RowData>(
+/** Each column definition by its id, the first where ids repeat; columns with no id left out. */
+export function columnsById<Row extends RowData>(
   columns: readonly DataGridColumnDef<Row, unknown>[],
 ): Map<string, DataGridColumnDef<Row, unknown>> {
   const byId = new Map<string, DataGridColumnDef<Row, unknown>>();

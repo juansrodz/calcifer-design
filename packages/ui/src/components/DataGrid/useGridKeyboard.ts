@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { isRightToLeft } from './direction';
 
 export interface GridCellPosition {
   /**
@@ -200,6 +201,14 @@ export function useGridKeyboard({
 }: UseGridKeyboardOptions): {
   focusedCell: GridCellPosition;
   getCellProps: GetCellProps;
+  /**
+   * Holds the cell a focused element is in, entered when the element is one of its controls: for
+   * focus whose cell moved to another position under it, such as a column's grip once the column
+   * is dropped elsewhere. Moving a cell fires no focus event to say where the focus is now. For
+   * the head rows only, whose `aria-rowindex` is their keyboard row plus one; an element in a body
+   * row is ignored.
+   */
+  holdCellOf: (focused: HTMLElement) => void;
   gridRef: RefObject<HTMLTableElement | null>;
 } {
   const gridRef = useRef<HTMLTableElement>(null);
@@ -342,7 +351,7 @@ export function useGridKeyboard({
 
     // Modified keys are left to the page (Alt+Left goes back), except Ctrl+Home and Ctrl+End.
     if (altKey || metaKey || shiftKey || (ctrlKey && key !== 'Home' && key !== 'End')) return;
-    const inRightToLeft = getComputedStyle(cell).direction === 'rtl';
+    const inRightToLeft = isRightToLeft(cell);
     // Up and down keep the column focus came in on, which a spanning cell covers but does not start.
     const columnIndex = covers(position, columnSpan, focusedCell)
       ? focusedCell.columnIndex
@@ -400,5 +409,16 @@ export function useGridKeyboard({
     };
   };
 
-  return { focusedCell, getCellProps, gridRef };
+  const holdCellOf = (focused: HTMLElement) => {
+    const grid = gridRef.current;
+    const cell = grid === null ? null : ownCellOf(grid, focused);
+    if (grid === null || cell === null || !isNavigableCell(grid, cell)) return;
+    const rowIndex = Number(cell.parentElement?.getAttribute('aria-rowindex')) - 1;
+    if (!(rowIndex >= 0 && rowIndex < headRowCount)) return;
+    hasFocusRef.current = true;
+    setHeldCell({ rowIndex, columnIndex: Number(cell.getAttribute('aria-colindex')) - 1 });
+    setInside(focused !== cell);
+  };
+
+  return { focusedCell, getCellProps, holdCellOf, gridRef };
 }

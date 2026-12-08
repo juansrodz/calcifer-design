@@ -76,11 +76,47 @@
   max-height: none;
 }
 
+/*
+ * The widths of the checkbox, expand and row actions columns, and the room they leave at the
+ * table's ends for the pinned columns: the checkbox and expand columns at the start, the row
+ * actions column at the end. Every pinned cell adds its own offset to them in a calc(), so with no
+ * such column they are 0px, not 0.
+ */
 .table {
+  --data-grid-select-size: calc(var(--space-2) * 5);
+  --data-grid-expand-size: calc(var(--space-5) + var(--space-1));
+  --data-grid-actions-size: calc(var(--space-5) * 3);
+  --data-grid-leading-size: 0px;
+  --data-grid-trailing-size: 0px;
+
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* The grid marks which of those columns it renders; the start's room is the checkbox column's, the
+   expand column's, or both. */
+.table[data-select-column] {
+  --data-grid-leading-size: var(--data-grid-select-size);
+}
+
+.table[data-expand-column] {
+  --data-grid-leading-size: var(--data-grid-expand-size);
+}
+
+.table[data-select-column][data-expand-column] {
+  --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+}
+
+.table[data-actions-column] {
+  --data-grid-trailing-size: var(--data-grid-actions-size);
+}
+
+/* Once every visible column has a width of its own, the table is as wide as they add up to, so the
+   widths are exact; one column that sizes to its content keeps the table as wide as its card. */
+.table[data-max-content] {
+  width: max-content;
 }
 
 /* The band stays in place while the body scrolls and follows it sideways. It sticks 1px above the
@@ -123,8 +159,58 @@
   user-select: none;
 }
 
+/*
+ * The label and the sort icon share a row, so that a column with a width of its own can cut the
+ * label short and keep the icon. A column that sizes to its content keeps its whole label.
+ */
+.headerContent {
+  display: flex;
+  align-items: baseline;
+}
+
+.headerCell[data-fixed] .headerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sortIcon {
+  flex: none;
   margin-inline-start: var(--space-1);
+}
+
+/*
+ * The resize handle: a strip along the header's trailing edge, wider than the line it draws, which
+ * shows when the pointer is over it, while it is pressed and while the keyboard has it. The cell's
+ * padding keeps the label clear of the strip. The cursor and `touch-action` are for the pointer:
+ * a touch drag resizes rather than scrolls.
+ */
+.resizeHandle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--space-2);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.resizeHandle::after {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.resizeHandle:hover::after,
+.resizeHandle:active::after,
+.resizeHandle:focus-visible::after {
+  border-inline-end: var(--focus-ring-width) solid var(--color-accent);
+}
+
+.resizeHandle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 .sortIcon::after {
@@ -140,6 +226,127 @@
 .sortIcon[data-direction='desc']::after {
   content: '\2193';
   color: var(--color-link);
+}
+
+/*
+ * A movable column's grip, before its label in the header's row: a native button the grid's
+ * control tab order owns. Where the pointer can hover it shows on the header's hover, while the
+ * header holds focus and while its column is picked up; elsewhere it always shows. It keeps its
+ * room while it is hidden, so the label never shifts.
+ */
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-4);
+  block-size: var(--space-5);
+  margin-inline-end: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-subtle);
+  flex: none;
+  align-self: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip svg {
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+}
+
+.grip:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+@media (hover: hover) {
+  .grip {
+    opacity: 0;
+  }
+
+  .headerCell:hover .grip,
+  .headerCell:focus-within .grip,
+  .headerCell[data-dragging] .grip {
+    opacity: 1;
+  }
+}
+
+/* While a column is picked up the band's cells slide aside to make its place; the picked-up
+   column's own cell marks the place it would drop at: tinted, in the tint's text colour, and
+   outlined in a dashed line of that colour. */
+.headerCell[data-reordering] {
+  transition-property: transform;
+  transition-duration: var(--motion-duration-1);
+  transition-timing-function: var(--motion-ease);
+}
+
+.headerCell[data-dragging] {
+  z-index: 1;
+  background: var(--color-selected-soft);
+  color: var(--color-selected-soft-text);
+  outline-width: var(--focus-ring-width);
+  outline-style: dashed;
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.headerCell[data-dragging] .grip {
+  cursor: grabbing;
+}
+
+/* The copy that follows a drag, portalled out of the table: the header's label on the band's
+   surface, raised above the rows. dnd-kit sizes its wrapper to the header cell. */
+.columnDragCopy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: grabbing;
+}
+
+.columnDragCopy > svg {
+  flex: none;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  color: var(--color-text-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headerCell[data-reordering] {
+    transition: none;
+  }
+}
+
+/* Forced colours drop the tint and the shadow: the grip takes the button text colour, the copy a
+   border, and the place a column would drop at keeps its outline in the highlight colour. */
+@media (forced-colors: active) {
+  .grip {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: ButtonText;
+  }
+
+  .columnDragCopy {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border: 1px solid CanvasText;
+  }
+
+  .headerCell[data-dragging] {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    outline-color: Highlight;
+  }
 }
 
 /*
@@ -284,6 +491,16 @@
     outline-width: var(--focus-ring-width);
     outline-offset: calc(var(--focus-ring-width) * -1);
   }
+
+  /* A pinned cell is sticky and opaque, so it paints over the row's outline wherever it sits: it
+     draws the outline for its own part of the row. The cell the keyboard is on keeps its focus
+     ring, which this rule's higher specificity would otherwise take the place of. */
+  .row[data-highlighted] .cell.pinnedCell:not(:focus-visible),
+  .row[aria-selected='true'] .cell.pinnedCell:not(:focus-visible) {
+    outline-style: solid;
+    outline-width: var(--focus-ring-width);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
 }
 
 /*
@@ -342,10 +559,11 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 /* Header and strip cells are positioned for their hairlines, so without a z-index the later ones
-   would paint over a pinned one as the columns pass under it. */
+   would paint over a pinned one as the columns pass under it. A picked-up column's header is
+   raised to 1 over the headers sliding aside for it; the pinned ones sit above that too. */
 .headerCell.pinnedHeader,
 .filterCell.pinnedFilter {
-  z-index: 1;
+  z-index: 2;
   background: var(--color-surface-1);
 }
 
@@ -373,13 +591,35 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   }
 }
 
+/*
+ * An app-pinned column (`pin` on its definition) wears the pinned classes above for the sticky
+ * position, the surface and the tints, then holds data: padded and aligned as an unpinned column's
+ * cells are. Its offsets are inline styles, from the room the checkbox, expand and row actions
+ * columns and the pinned columns before it leave. Where the column is the first or last in the row
+ * it keeps the card's inset, as an unpinned one does.
+ */
+.headerCell.pinnedHeader.columnPinned,
+.filterCell.pinnedFilter.columnPinned,
+.cell.pinnedCell.columnPinned {
+  padding-inline: var(--space-3);
+  text-align: start;
+}
+
+:is(.headerCell.pinnedHeader, .filterCell.pinnedFilter, .cell.pinnedCell).columnPinned:first-child {
+  padding-inline-start: var(--space-5);
+}
+
+:is(.headerCell.pinnedHeader, .filterCell.pinnedFilter, .cell.pinnedCell).columnPinned:last-child {
+  padding-inline-end: var(--space-5);
+}
+
 /* The checkbox column: 2.5rem (about 40px), first at the start. */
 .headerCell.selectHeader,
 .cell.selectCell {
   inset-inline-start: 0;
-  width: calc(var(--space-2) * 5);
-  min-width: calc(var(--space-2) * 5);
-  max-width: calc(var(--space-2) * 5);
+  width: var(--data-grid-select-size);
+  min-width: var(--data-grid-select-size);
+  max-width: var(--data-grid-select-size);
 }
 
 /*
@@ -398,14 +638,14 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 .headerCell.expandHeader,
 .cell.expandCell {
   inset-inline-start: 0;
-  width: calc(var(--space-5) + var(--space-1));
-  min-width: calc(var(--space-5) + var(--space-1));
-  max-width: calc(var(--space-5) + var(--space-1));
+  width: var(--data-grid-expand-size);
+  min-width: var(--data-grid-expand-size);
+  max-width: var(--data-grid-expand-size);
 }
 
 .selectHeader + .expandHeader,
 .selectCell + .expandCell {
-  inset-inline-start: calc(var(--space-2) * 5);
+  inset-inline-start: var(--data-grid-select-size);
 }
 
 /* The strip's cells under the checkbox and expand columns, which take their width from the header
@@ -415,7 +655,7 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 .leadingFilter + .leadingFilter {
-  inset-inline-start: calc(var(--space-2) * 5);
+  inset-inline-start: var(--data-grid-select-size);
 }
 
 .expandButton {
@@ -474,9 +714,9 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 .filterCell.actionsFilter,
 .cell.actionsCell {
   inset-inline-end: 0;
-  width: calc(var(--space-5) * 3);
-  min-width: calc(var(--space-5) * 3);
-  max-width: calc(var(--space-5) * 3);
+  width: var(--data-grid-actions-size);
+  min-width: var(--data-grid-actions-size);
+  max-width: var(--data-grid-actions-size);
 }
 
 .cell.actionsCell::before {
@@ -569,8 +809,10 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   padding-block: var(--space-2);
 }
 
-/* The zero maximum lets the ellipsis cut a cell; the minimum width above still holds. */
-.table[data-density='compact'] .cell:not(.pinnedCell) {
+/* The zero maximum lets the ellipsis cut a cell; the minimum width above still holds. An app's
+   pinned column holds data too, unlike the controls' pinned cells. */
+.table[data-density='compact'] .cell:not(.pinnedCell),
+.table[data-density='compact'] .cell.columnPinned {
   max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -621,6 +863,58 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
    step up rather than a page section's (the one size hook the empty state reads). */
 .filteredEmpty {
   --empty-state-heading-size: var(--text-lg);
+}
+
+/* Every column hidden: the message, and the column list under it, centred in the body. */
+.noColumns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/*
+ * The column list, the Columns popover's content and the all-hidden state's: the search field, the
+ * boxes in a scrolling list, the no-match message and Show all and Hide all. The popover's own
+ * surface sets its width; in the body the list takes the room its names need.
+ */
+.columnList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-inline-size: 100%;
+  text-align: start;
+}
+
+.columnListItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-block-size: calc(var(--space-10) * 2);
+  margin: 0;
+
+  /* Room for the boxes' focus rings, which the scrolling clip would cut at the edges. */
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Always rendered, so that it can announce; it takes room only while it says something. */
+.columnListEmpty {
+  margin: 0;
+}
+
+.columnListEmpty:not(:empty) {
+  padding: var(--space-2) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.columnListActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .spacerCell {

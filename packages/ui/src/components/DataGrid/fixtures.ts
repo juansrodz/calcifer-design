@@ -1,5 +1,5 @@
 import { createDataGridColumnHelper } from './columns';
-import { createQueryMatcher } from './query';
+import { columnIdOf, createQueryMatcher } from './query';
 import type { DataGridQuery } from './types';
 
 export type InventoryStatus = 'in stock' | 'low' | 'out';
@@ -13,6 +13,11 @@ export interface InventoryRow {
   quantity: number;
   status: InventoryStatus;
   updated: string;
+  supplier: string;
+  unitCost: number;
+  reorderLevel: number;
+  bin: string;
+  notes: string;
 }
 
 const itemNames: [string, ...string[]] = [
@@ -30,6 +35,8 @@ const itemNames: [string, ...string[]] = [
 const categories: [string, ...string[]] = ['Fasteners', 'Packaging', 'Safety', 'Tools'];
 const locations: [string, ...string[]] = ['A-01', 'A-02', 'B-04', 'B-07', 'C-12', 'D-03'];
 const statuses: [InventoryStatus, ...InventoryStatus[]] = ['in stock', 'in stock', 'low', 'out'];
+const suppliers: [string, ...string[]] = ['Harbor Supply', 'Northline', 'Acme Fixings'];
+const notes: [string, ...string[]] = ['', 'Reorder soon', '', 'Fragile', 'Counted in October'];
 
 function cycleThrough<Item>(items: readonly [Item, ...Item[]], index: number): Item {
   return items[index % items.length] ?? items[0];
@@ -51,6 +58,11 @@ export function makeInventoryRows(count: number): InventoryRow[] {
       quantity: status === 'out' ? 0 : ((index * 37) % 240) + 5,
       status,
       updated: `2026-10-${String(day).padStart(2, '0')}`,
+      supplier: cycleThrough(suppliers, index * 5),
+      unitCost: ((index * 53) % 400) + 3,
+      reorderLevel: ((index * 11) % 40) + 10,
+      bin: `B${String(((index * 7) % 30) + 1).padStart(2, '0')}`,
+      notes: cycleThrough(notes, index * 3),
     };
   });
 }
@@ -88,6 +100,20 @@ export const inventoryColumns = columnHelper.columns([
   columnHelper.accessor('updated', { header: 'Updated' }),
 ]);
 
+/** The inventory columns and five more, twelve in all: enough for the column list's search. */
+export const wideInventoryColumns = columnHelper.columns([
+  ...inventoryColumns,
+  columnHelper.accessor('supplier', { header: 'Supplier' }),
+  columnHelper.accessor('unitCost', {
+    header: 'Unit cost',
+    cell: (context) => context.getValue().toFixed(2),
+    textValue: (row) => row.unitCost.toFixed(2),
+  }),
+  columnHelper.accessor('reorderLevel', { header: 'Reorder level' }),
+  columnHelper.accessor('bin', { header: 'Bin' }),
+  columnHelper.accessor('notes', { header: 'Notes' }),
+]);
+
 const categoryOptions = categories.map((category) => ({ value: category, label: category }));
 const statusOptions = [
   { value: 'in stock', label: 'In stock' },
@@ -111,6 +137,16 @@ export const filterableInventoryColumns = columnHelper.columns([
   }),
   columnHelper.accessor('updated', { header: 'Updated', searchable: false }),
 ]);
+
+/** The wide columns with SKU pinned to the start, 120px wide, and Status to the end. */
+export const pinnedInventoryColumns = columnHelper.columns(
+  wideInventoryColumns.map((column) => {
+    const columnId = columnIdOf(column);
+    if (columnId === 'sku') return { ...column, pin: 'start' as const, size: 120 };
+    if (columnId === 'status') return { ...column, pin: 'end' as const };
+    return column;
+  }),
+);
 
 export interface MockInventoryServerOptions {
   /** How many rows the server holds. */

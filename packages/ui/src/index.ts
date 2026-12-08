@@ -139,6 +139,7 @@ export type {
   DataGridDensity,
   DataGridMode,
   DataGridRowEvent,
+  DataGridColumnLayout,
 } from './components/DataGrid/types';
 export type { DataGridLabels } from './components/DataGrid/labels';
 export { ThemeScope } from './components/ThemeScope/ThemeScope';

@@ -13,7 +13,9 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
+import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
+import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
@@ -30,6 +32,8 @@ import { createQueryMatcher, isSameQuery } from './query';
 import type { DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridHighlight } from './useGridHighlight';
+import { useColumnControls } from './useColumnControls';
+import { useColumnLayout } from './useColumnLayout';
 import { useGridQuery } from './useGridQuery';
 import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
@@ -93,10 +97,15 @@ export function DataGrid<Row extends RowData>({
   initialQuery,
   query,
   initialSorting,
+  initialColumnLayout,
+  onColumnLayoutChange,
   enableSearch = false,
   enableFilters = true,
   enableSorting = true,
   multiSort = false,
+  enableColumnHiding = false,
+  enableColumnResizing = false,
+  enableColumnReordering = false,
   density = 'comfortable',
   maxHeight,
   fill = false,
@@ -237,13 +246,18 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
+  const columnLayout = useColumnLayout({ columns, initialColumnLayout, onColumnLayoutChange });
 
   const table = useTable({
     features: dataGridFeatures,
     data: shownRows,
     columns,
     getRowId,
-    state: { sorting: gridQuery.query.sorting, rowSelection: selection.rowSelection },
+    state: {
+      sorting: gridQuery.query.sorting,
+      rowSelection: selection.rowSelection,
+      ...columnLayout.tableState,
+    },
     manualSorting: serverMode,
     onSortingChange: (updater) =>
       gridQuery.setSorting(
@@ -254,6 +268,13 @@ export function DataGrid<Row extends RowData>({
     enableSorting: serverMode ? sortingEnabled : enableSorting,
     enableMultiSort: multiSort,
     defaultColumn: {
+      // The width a pinned column takes when it has no size (the grid reads a width only from a
+      // fixed column, and a pinned one is always fixed).
+      size: defaultPinnedColumnWidth,
+      // TanStack holds every column's size to the bounds the layout holds a user's width to, so a
+      // size under the least a cell shows at counts as that least in the pinned offsets too.
+      minSize: minColumnWidth,
+      maxSize: maxColumnWidth,
       // Cycle ascending, descending, off for every type; TanStack would start numbers descending.
       sortDescFirst: false,
       cell: (context) => (context.column.accessorFn ? formatCellValue(context.getValue()) : null),
@@ -262,7 +283,6 @@ export function DataGrid<Row extends RowData>({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
-  const { viewportHeight, headerHeight, rightToLeft } = useGridMetrics(scrollRef, headRef);
   const tableRows = table.getRowModel().rows;
   const entries = useGridEntries(tableRows, expansion.expandedIds, (row) =>
     isExpandable(row.original),
@@ -272,15 +292,38 @@ export function DataGrid<Row extends RowData>({
     () => entries.filter((entry) => entry.kind === 'detail').length,
     [entries],
   );
+  // The visible columns in the order they render: start-pinned, then the others in layout order,
+  // then end-pinned. A column's header, filter cell and body cell all follow this order.
   const leafHeaders = table.getHeaderGroups()[0]?.headers ?? [];
-  const leafColumns = table.getAllLeafColumns();
+  const leafColumns = leafHeaders.map((header) => header.column);
+  const { viewportHeight, headerHeight, rightToLeft, pinnedColumnsReleased } = useGridMetrics(
+    scrollRef,
+    headRef,
+    pinnedColumnsWidthOf(leafColumns),
+  );
+  // Each visible column's exact width, when it is fixed, and where it sticks, when it is pinned
+  // and the pinned columns leave the view room enough.
+  const columnPlacements = columnPlacementsOf(
+    leafColumns,
+    columns,
+    columnLayout.layout,
+    pinnedColumnsReleased,
+  );
+  // Fixed widths are exact only in a table as wide as they add up to.
+  const allColumnsFixed =
+    leafColumns.length > 0 &&
+    [...columnPlacements.values()].every((placement) => placement.width !== null);
   const columnCount = columnOffset + leafColumns.length + (renderRowActions ? 1 : 0);
+  // Every column hidden. A grid given no columns at all is not this: it has nothing to show again.
+  const noColumns = leafColumns.length === 0 && columns.length > 0;
   // Stable across sorts: TanStack's row index is the row's place in the shown rows.
   const panelIdOf = (row: { index: number }) => `${panelIdPrefix}-detail-${row.index}`;
-  // A failed first page is the error row alone, with no 'no rows' message beside it.
-  const showsLoadError = serverMode && loadError !== undefined && !loading;
+  // A failed first page is the error row alone, with no 'no rows' message beside it. With every
+  // column hidden the state row is alone as well, and the error row returns with a column.
+  const showsLoadError = serverMode && loadError !== undefined && !loading && !noColumns;
   let stateKind: GridStateKind | null = null;
   if (loading) stateKind = 'loading';
+  else if (noColumns) stateKind = 'noColumns';
   else if (entries.length === 0 && !showsLoadError) {
     stateKind = gridQuery.activeCount > 0 ? 'filteredEmpty' : 'empty';
   }
@@ -412,6 +455,14 @@ export function DataGrid<Row extends RowData>({
       return range ? Math.max(1, range.endIndex - range.startIndex + 1) : rowsPerViewport;
     },
   });
+  const columnControls = useColumnControls({
+    columns,
+    columnLayout,
+    enableColumnHiding,
+    noColumns,
+    labels: resolvedLabels,
+    gridRef: keyboard.gridRef,
+  });
   const focusedEntryIndex = keyboard.focusedCell.rowIndex - headRowCount;
   const pinnedIndexes = useMemo(
     () => new Set(focusedEntryIndex >= 0 ? [focusedEntryIndex] : []),
@@ -512,6 +563,7 @@ export function DataGrid<Row extends RowData>({
         firstEntryRow={headRowCount}
         measureRef={virtualizer.measureElement}
         density={density}
+        columnPlacements={columnPlacements}
         columnOffset={columnOffset}
         highlighted={highlightedId === row.id}
         clickable={rowsClickable}
@@ -587,7 +639,9 @@ export function DataGrid<Row extends RowData>({
   // One region that is always mounted: a live region announces reliably only when its text
   // changes, not when it appears with its text. Each state kind is named after its label. A state's
   // message takes the place of the result count.
-  const stateLabel = stateKind ? resolvedLabels[stateKind] : '';
+  let stateLabel = '';
+  if (stateKind === 'noColumns') stateLabel = resolvedLabels.noVisibleColumns;
+  else if (stateKind) stateLabel = resolvedLabels[stateKind];
   // The app's own content in place of an empty state's message, and the filtered one's button.
   let stateReplacement: ReactNode;
   let clearFiltersButton: GridStateRowProps['clearFilters'];
@@ -652,6 +706,7 @@ export function DataGrid<Row extends RowData>({
         matchModeLabel={resolvedLabels.matchMode}
         matchAllLabel={resolvedLabels.matchAll}
         matchAnyLabel={resolvedLabels.matchAny}
+        columnsPopover={columnControls.columnsPopover}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
       <div
@@ -666,10 +721,16 @@ export function DataGrid<Row extends RowData>({
           role="grid"
           aria-labelledby={headingId}
           aria-rowcount={ariaRowCount}
-          aria-colcount={columnCount}
+          // At least the one column the all-hidden state's cell spans.
+          aria-colcount={Math.max(columnCount, 1)}
           aria-multiselectable={selecting || undefined}
           aria-busy={loading || undefined}
           data-density={density}
+          // The columns set the table's size and the room pinned columns leave at its ends.
+          data-max-content={allColumnsFixed ? '' : undefined}
+          data-select-column={selecting ? '' : undefined}
+          data-expand-column={expanding ? '' : undefined}
+          data-actions-column={renderRowActions ? '' : undefined}
           // The chevron turns with the computed direction, which a stylesheet can set as well.
           data-rtl={rightToLeft ? '' : undefined}
           onPointerDownCapture={forgetKeyboardContextMenu}
@@ -681,9 +742,20 @@ export function DataGrid<Row extends RowData>({
               <GridHeaderRow
                 key={headerGroup.id}
                 headers={headerGroup.headers}
+                columnPlacements={columnPlacements}
                 columnCount={columnCount}
                 columnOffset={columnOffset}
                 sortable={sortingEnabled}
+                columnResize={
+                  enableColumnResizing
+                    ? {
+                        widths: columnLayout.layout.widths,
+                        onResize: (columnId, width, report) =>
+                          columnLayout.setWidth(columnId, width, { report }),
+                        labels: resolvedLabels,
+                      }
+                    : undefined
+                }
                 selectAll={
                   selecting
                     ? {
@@ -701,12 +773,22 @@ export function DataGrid<Row extends RowData>({
                     ? { header: rowActionsHeader, label: resolvedLabels.rowActions }
                     : undefined
                 }
+                reorder={
+                  enableColumnReordering
+                    ? {
+                        onMove: columnLayout.moveColumn,
+                        onDropFocus: keyboard.holdCellOf,
+                        labels: resolvedLabels,
+                      }
+                    : undefined
+                }
                 getCellProps={keyboard.getCellProps}
               />
             ))}
             {showsFilterStrip ? (
               <GridFilterRow
                 headers={leafHeaders}
+                columnPlacements={columnPlacements}
                 columnCount={columnCount}
                 columnOffset={columnOffset}
                 hasRowActions={renderRowActions !== undefined}
@@ -725,6 +807,7 @@ export function DataGrid<Row extends RowData>({
                 clearFilters={clearFiltersButton}
                 // Under an h2 card heading; under a deeper one, the empty state's deepest level.
                 headingLevel={headingLevel === 2 ? 3 : 4}
+                columnList={columnControls.columnList}
                 columnCount={columnCount}
                 firstEntryRow={headRowCount}
               />

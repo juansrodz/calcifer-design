@@ -1,4 +1,8 @@
 import {
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
   createColumnHelper as createTanStackColumnHelper,
   createSortedRowModel,
   rowExpandingFeature,
@@ -23,11 +27,16 @@ import {
 // the default `sortFn: 'auto'` resolves to one of them by inspecting the column's values, and
 // without them it falls back to a raw `<`/`>` compare that sorts "Item 10" before "Item 2".
 // Selection and expansion are registered now so their props can be filled in without
-// changing the column types consumers have already built.
+// changing the column types consumers have already built. Ordering, visibility, pinning and sizing
+// are the column layout's: the grid feeds them its own state, and users never pin.
 export const dataGridFeatures = tableFeatures({
   rowSortingFeature,
   rowSelectionFeature,
   rowExpandingFeature,
+  columnOrderingFeature,
+  columnVisibilityFeature,
+  columnPinningFeature,
+  columnSizingFeature,
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text, datetime: sortFn_datetime },
 });
@@ -55,6 +64,21 @@ export interface DataGridColumnOptions<Row extends RowData> {
   filter?: DataGridColumnFilter;
   /** Whether search reads this column. Defaults to true; a column with no text is never matched. */
   searchable?: boolean;
+  /**
+   * Keeps the column at the start or end of every row, in definition order, whatever the user
+   * does: start-pinned columns follow the checkbox and expand columns, end-pinned ones precede the
+   * row actions column. A pinned column cannot be moved, and its width is always set: the width
+   * the user gave it, else its `size`, else 150px. When every visible column has a fixed width
+   * (a `size`, a pin or a width the user set), the table is as wide as its columns, and the header
+   * band, an open detail panel and the empty, loading and error rows end at the table's width
+   * rather than the card's.
+   *
+   * On a narrow view the pinned columns let go: once the pinned columns' widths, with the
+   * checkbox, expand and row actions columns', pass half the scroll area's visible width, they stop
+   * sticking and scroll with the rest, still first (start) or last (end). The checkbox, expand and
+   * row actions columns keep sticking. The pinned columns stick again once the view has room.
+   */
+  pin?: 'start' | 'end';
 }
 
 export type DataGridColumnDef<Row extends RowData, Value = unknown> = TanStackColumnDef<
@@ -101,8 +125,8 @@ export interface DataGridColumnHelper<Row extends RowData> {
 
 /**
  * The TanStack v9 column helper, typed to the grid's feature set, with extra column options:
- * `textValue`, `filter` and `searchable`. At runtime TanStack's helper only returns the definition
- * objects it is given, so the extra options pass straight through.
+ * `textValue`, `filter`, `searchable` and `pin`. At runtime TanStack's helper only returns the
+ * definition objects it is given, so the extra options pass straight through.
  */
 export function createDataGridColumnHelper<Row extends RowData>(): DataGridColumnHelper<Row> {
   return createTanStackColumnHelper<Features, Row>() as unknown as DataGridColumnHelper<Row>;

@@ -1,4 +1,5 @@
 import type { Header, RowData } from '@tanstack/react-table';
+import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import type { DataGridColumnDef, DataGridColumnFilter, DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridChoiceFilter } from './GridChoiceFilter';
@@ -53,6 +54,8 @@ function ColumnFilter({ filter, label, value, onValueChange, labels }: ColumnFil
 
 export interface GridFilterRowProps<Row extends RowData> {
   headers: Header<DataGridFeatures, Row, unknown>[];
+  /** Each visible column's width and pinned place, by column id. */
+  columnPlacements: ReadonlyMap<string, ColumnPlacement>;
   columnCount: number;
   /** The columns the grid renders before the columns' own cells. */
   columnOffset: number;
@@ -70,6 +73,7 @@ export interface GridFilterRowProps<Row extends RowData> {
  */
 export function GridFilterRow<Row extends RowData>({
   headers,
+  columnPlacements,
   columnCount,
   columnOffset,
   hasRowActions,
@@ -92,11 +96,17 @@ export function GridFilterRow<Row extends RowData>({
         const columnIndex = index + columnOffset;
         const column = header.column.columnDef as DataGridColumnDef<Row>;
         const columnId = header.column.id;
+        const pinned = columnPlacements.get(columnId)?.pinned ?? null;
         return (
           <td
             key={header.id}
             role="gridcell"
-            className={styles.filterCell}
+            className={
+              pinned
+                ? `${styles.filterCell} ${styles.pinnedFilter} ${styles.columnPinned}`
+                : styles.filterCell
+            }
+            style={cellStyleOf(null, pinned)}
             aria-colindex={columnIndex + 1}
             {...getCellProps(stripRow, columnIndex)}
           >

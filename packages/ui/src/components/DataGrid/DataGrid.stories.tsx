@@ -11,6 +11,8 @@ import {
   inventoryColumns,
   makeFileRows,
   makeInventoryRows,
+  pinnedInventoryColumns,
+  wideInventoryColumns,
   type FileRow,
   type InventoryRow,
 } from './fixtures';
@@ -151,6 +153,36 @@ export const RowActions: Story = {
   },
 };
 
+const pinnedRows = makeInventoryRows(10);
+
+export const PinnedColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Twelve columns in a card too narrow for them. SKU is pinned to the start and Status to the end, past the checkbox and row actions columns, and stay in view while the rest scroll sideways. A pinned column is always fixed: SKU has a size, Status takes 150px. In a view where the pinned columns, with the checkbox and row actions columns, would take more than half the width (a phone), SKU and Status scroll with the rest.',
+      },
+    },
+  },
+  render: () => (
+    <div style={{ maxInlineSize: '56rem' }}>
+      <DataGrid<InventoryRow>
+        gridId="inventory-pinned-story"
+        heading="Inventory with pinned columns"
+        rows={pinnedRows}
+        columns={pinnedInventoryColumns}
+        getRowId={(row) => row.id}
+        selectionMode="multiple"
+        renderRowActions={(row) => (
+          <Button size="sm" variant="ghost" aria-label={`Edit ${row.name}`}>
+            Edit
+          </Button>
+        )}
+      />
+    </div>
+  ),
+};
+
 function InventoryDetails({ row }: { row: InventoryRow }) {
   return (
     <dl style={{ display: 'flex', gap: 'var(--space-6)', margin: 0 }}>
@@ -266,6 +298,69 @@ export const Search: Story = {
       maxHeight="25rem"
     />
   ),
+};
+
+export const ColumnHiding: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The Columns button lists every column with a checkbox: uncheck one to hide it, check it to bring it back. Hiding changes only what shows: a filter or sort on a hidden column still applies.',
+      },
+    },
+  },
+  args: { heading: 'Inventory with hideable columns', enableColumnHiding: true },
+};
+
+export const ManyColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'From 10 columns the column list has a search field, which finds a column by any part of its name. Show all and Hide all end the list. The columns can be resized as well, and moved by the grip before each label.',
+      },
+    },
+  },
+  render: () => (
+    <DataGrid<InventoryRow>
+      gridId="inventory-many-columns-story"
+      heading="Inventory with many columns"
+      rows={makeInventoryRows(10)}
+      columns={wideInventoryColumns}
+      getRowId={(row) => row.id}
+      enableColumnHiding
+      enableColumnResizing
+      enableColumnReordering
+    />
+  ),
+};
+
+export const ResizableColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Drag the edge of a column header to resize it, or focus a header, press F2 and use the arrow keys: 10 pixels at a time, 50 with Shift, and Home gives up the width you set. Name starts at a width of its own; the other columns size to their content until you resize them.',
+      },
+    },
+  },
+  args: {
+    heading: 'Inventory with resizable columns',
+    enableColumnResizing: true,
+    initialColumnLayout: { widths: { name: 240 } },
+  },
+};
+
+export const ReorderableColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Each header has a grip before its label, shown on hover or focus: drag it to move the column, or press F2 on the header, then Space on the grip, the arrow keys to move the column and Space to drop it (Escape cancels). Each step is announced, and the rows follow on the drop.',
+      },
+    },
+  },
+  args: { heading: 'Inventory with reorderable columns', enableColumnReordering: true },
 };
 
 export const ViewAllLink: Story = {
@@ -431,6 +526,8 @@ interface ServerModeGridProps {
   heading: string;
   columns?: DataGridColumnDef<InventoryRow, unknown>[];
   enableSearch?: boolean;
+  /** Turns on resizing, reordering and hiding together. */
+  enableColumnControls?: boolean;
 }
 
 /** An app's side of server mode: it holds the loaded rows and answers the grid's two callbacks. */
@@ -439,6 +536,7 @@ function ServerModeGrid({
   heading,
   columns = inventoryColumns,
   enableSearch,
+  enableColumnControls,
 }: ServerModeGridProps) {
   const [server] = useState(() =>
     createMockInventoryServer({
@@ -498,6 +596,9 @@ function ServerModeGrid({
       getRowId={(row) => row.id}
       mode="server"
       enableSearch={enableSearch}
+      enableColumnResizing={enableColumnControls}
+      enableColumnReordering={enableColumnControls}
+      enableColumnHiding={enableColumnControls}
       maxHeight="25rem"
       loading={total === undefined && loadError === undefined}
       totalRowCount={total}
@@ -538,6 +639,27 @@ export const ServerFindingRows: Story = {
       columns={filterableInventoryColumns}
       enableSearch
     />
+  ),
+};
+
+export const ServerColumns: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Server mode with every column control: resize, move and hide columns, with SKU and Status pinned. The layout is the view, not the query, so none of it asks the mock back end again or reloads the rows.',
+      },
+    },
+  },
+  render: () => (
+    <div style={{ maxInlineSize: '40rem' }}>
+      <ServerModeGrid
+        gridId="inventory-server-columns-story"
+        heading="Server inventory with column controls"
+        columns={pinnedInventoryColumns}
+        enableColumnControls
+      />
+    </div>
   ),
 };
 

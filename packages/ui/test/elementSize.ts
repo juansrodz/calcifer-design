@@ -3,9 +3,9 @@ interface ElementSizeOptions {
   rowHeight: number;
   /** The grid's `thead`, the sticky band over the top of the scroll area; 0 by default. */
   headerHeight?: number;
+  /** The scroll area's inner width; 800 by default. */
+  viewportWidth?: number;
 }
-
-const viewportWidth = 800;
 
 function isGridScroll(element: Element): boolean {
   return element.hasAttribute('data-grid-scroll');
@@ -21,13 +21,14 @@ function isGridHead(element: Element): boolean {
 
 /**
  * jsdom does no layout, so a virtualiser measures nothing and renders no rows. This stubs the
- * measurements it reads: `[data-grid-scroll]` is `viewportHeight` tall, every `tr` is `rowHeight`
- * tall and a `thead` is `headerHeight` tall. Returns a function that puts everything back.
+ * measurements it reads: `[data-grid-scroll]` is `viewportHeight` tall and `viewportWidth` wide,
+ * every `tr` is `rowHeight` tall and a `thead` is `headerHeight` tall. Returns a function that puts everything back.
  */
 export function installElementSize({
   viewportHeight,
   rowHeight,
   headerHeight = 0,
+  viewportWidth = 800,
 }: ElementSizeOptions): () => void {
   const elementPrototype = HTMLElement.prototype;
   const originals = {

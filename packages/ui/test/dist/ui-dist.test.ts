@@ -343,6 +343,19 @@ describe('@calcifer-design/ui dist', () => {
     expect(declarations).toContain('Button');
   });
 
+  // Release 3's layout type is a type export only: `initialColumnLayout` and
+  // `onColumnLayoutChange` take it, so an app that keeps a layout can name it. Nothing new ships
+  // at runtime with it, which the function list above holds.
+  it('declares the DataGrid column layout type among the DataGrid types', async () => {
+    const declarations = await readFile(path.join(distRoot, 'index.d.ts'), 'utf8');
+    const typeExports = declarations.match(
+      /export type \{([^}]*)\} from '\.\/components\/DataGrid\/types\.js';/,
+    );
+    expect(typeExports?.[1]?.split(',').map((name) => name.trim())).toContain(
+      'DataGridColumnLayout',
+    );
+  });
+
   // 0.2.0 shipped `dist/styles/base.css` with 122 bytes of the source dangling after its last
   // brace: the bundleless compile and `output.copy` both wrote the file, and the shorter write
   // did not truncate the longer one. Browsers skipped the garbage; Vite's minifier refused it and

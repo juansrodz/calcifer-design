@@ -16,6 +16,17 @@ export interface DataGridQuery {
 
 export type DataGridRowEvent = MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>;
 
+/**
+ * How the user has laid out the columns, by column id. `order` holds the unpinned columns, hidden
+ * ones included, in the order they show; `widths` the widths in CSS pixels the user has set; and
+ * `hidden` the columns they have hidden, in the order the columns are defined.
+ */
+export interface DataGridColumnLayout {
+  order: string[];
+  widths: Record<string, number>;
+  hidden: string[];
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
@@ -88,6 +99,19 @@ export interface DataGridProps<Row extends RowData> {
    */
   initialSorting?: SortingState;
   /**
+   * The column layout the grid starts with: the order of the unpinned columns, the widths the user
+   * set and the columns they hid. Read once, on mount. It is normalised against `columns`: unknown
+   * ids are dropped, pinned columns stay out of `order`, columns missing from `order` follow the
+   * listed ones in definition order, widths are held within the column's bounds, and a column that
+   * cannot be hidden is not hidden.
+   */
+  initialColumnLayout?: Partial<DataGridColumnLayout>;
+  /**
+   * The user changed the column layout, with the whole layout, normalised as `initialColumnLayout`
+   * is. The grid does not call it on mount.
+   */
+  onColumnLayoutChange?: (layout: DataGridColumnLayout) => void;
+  /**
    * Adds the search button to the toolbar. It opens a search field before the toolbar, which an
    * active search (`initialQuery.search`, say) keeps open. Like the filters, it needs
    * `onQueryChange` in server mode, and it is not offered for a read-only `query`.
@@ -110,6 +134,35 @@ export interface DataGridProps<Row extends RowData> {
   enableFilters?: boolean;
   enableSorting?: boolean;
   multiSort?: boolean;
+  /**
+   * Adds the Columns button to the toolbar, after the filters button. It opens a list with a
+   * checkbox for every column, in the order the columns show, to hide and show them; a column with
+   * `enableHiding: false` is checked and cannot be unchecked. From 10 columns the list has a search
+   * field, and it ends with Show all and Hide all. Hiding changes only what shows: the filters,
+   * sort and search of a hidden column still apply, and the filters button still counts them.
+   * Hiding every column leaves a message and the list in the body, to bring columns back.
+   * Reports through `onColumnLayoutChange`.
+   */
+  enableColumnHiding?: boolean;
+  /**
+   * Gives every column a resize handle on its trailing edge, for a pointer to drag or, from the
+   * header's controls (F2), the arrow keys to move: 10 pixels at a time, 50 with Shift, and Home
+   * gives up the width the user set. A column that sizes to its content is frozen at its rendered
+   * width by the first change. Widths are held within the column's `minSize` and `maxSize`
+   * (60 and 960 pixels by default). Reports through `onColumnLayoutChange`: a drag once, when it
+   * ends, and each key press. When every visible column has a fixed width, the table is as wide as
+   * its columns, and the header band, an open detail panel and the empty, loading and error rows
+   * end at the table's width rather than the card's.
+   */
+  enableColumnResizing?: boolean;
+  /**
+   * Adds a grip before each unpinned column's header label, to move the column among the other
+   * unpinned ones: drag it, or press Space on it, move it with the arrow keys and press Space to
+   * drop it (Escape cancels). Each step is announced. Pinned columns keep their place and show no
+   * grip. Only the header band slides while a column moves; the rows follow on the drop, which
+   * reports through `onColumnLayoutChange`.
+   */
+  enableColumnReordering?: boolean;
   loading?: boolean;
   /**
    * Replaces the default empty message. The grid announces `labels.empty` when it is empty, not

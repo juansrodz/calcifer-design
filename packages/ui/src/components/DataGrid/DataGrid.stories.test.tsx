@@ -8,8 +8,15 @@ import * as stories from './DataGrid.stories';
 import { makeInventoryRows } from './fixtures';
 
 const composedStories = composeStories(stories);
-const { FileList, ViewAllLink, FilteredEmpty, Search, FiltersOff, ResultAnnouncement } =
-  composedStories;
+const {
+  FileList,
+  ViewAllLink,
+  FilteredEmpty,
+  Search,
+  FiltersOff,
+  ResultAnnouncement,
+  PinnedColumns,
+} = composedStories;
 
 /** The text of one column's cell in each rendered body row, top to bottom. */
 function textOfEachRow(columnName: string): string[] {
@@ -36,6 +43,26 @@ describe('DataGrid stories', () => {
   it.each(Object.entries(composedStories))('%s has no axe violations', async (_name, Story) => {
     const { container } = render(<Story />);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  // Release 3's column stories, each one in the axe check above.
+  it('composes the column stories', () => {
+    expect(Object.keys(composedStories)).toEqual(
+      expect.arrayContaining([
+        'PinnedColumns',
+        'ResizableColumns',
+        'ColumnHiding',
+        'ManyColumns',
+        'ReorderableColumns',
+        'ServerColumns',
+      ]),
+    );
+  });
+
+  it('the pinned columns story shows the unit cost as money', () => {
+    render(<PinnedColumns />);
+    // The first row's unit cost is 3, the second's 56.
+    expect(textOfEachRow('Unit cost').slice(0, 2)).toEqual(['3.00', '56.00']);
   });
 
   it('the file list story opens a file on double click', async () => {

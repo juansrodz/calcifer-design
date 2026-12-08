@@ -1,6 +1,7 @@
 import { flexRender, type Row as TableRow, type RowData } from '@tanstack/react-table';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
+import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import { textValueOf, type DataGridColumnDef, type DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
 import { GridCheckbox } from './GridCheckbox';
@@ -87,6 +88,8 @@ export interface GridRowProps<Row extends RowData> {
   firstEntryRow: number;
   measureRef: (element: HTMLTableRowElement | null) => void;
   density: DataGridDensity;
+  /** Each visible column's width and pinned place, by column id. */
+  columnPlacements: ReadonlyMap<string, ColumnPlacement>;
   /** The columns the grid renders before the row's own cells. */
   columnOffset: number;
   highlighted: boolean;
@@ -115,6 +118,7 @@ export function GridRow<Row extends RowData>({
   firstEntryRow,
   measureRef,
   density,
+  columnPlacements,
   columnOffset,
   highlighted,
   clickable,
@@ -129,7 +133,7 @@ export function GridRow<Row extends RowData>({
   const rowIndex = entryIndex + firstEntryRow;
   const selecting = checkbox !== undefined;
   const expandColumn = selecting ? 1 : 0;
-  const cells = row.getAllCells();
+  const cells = row.getVisibleCells();
   // With checkboxes aria-selected is the selection and the highlight is the current row;
   // without them the highlight is the only selection there is.
   let ariaSelected: boolean | undefined;
@@ -196,22 +200,28 @@ export function GridRow<Row extends RowData>({
           ) : null}
         </td>
       ) : null}
-      {cells.map((cell, columnIndex) => (
-        <td
-          key={cell.id}
-          role="gridcell"
-          className={styles.cell}
-          aria-colindex={columnIndex + 1 + columnOffset}
-          title={
-            density === 'compact'
-              ? compactTitle(cell.column.columnDef as DataGridColumnDef<Row>, row.original)
-              : undefined
-          }
-          {...getCellProps(rowIndex, columnIndex + columnOffset)}
-        >
-          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-        </td>
-      ))}
+      {cells.map((cell, columnIndex) => {
+        const pinned = columnPlacements.get(cell.column.id)?.pinned ?? null;
+        return (
+          <td
+            key={cell.id}
+            role="gridcell"
+            className={
+              pinned ? `${styles.cell} ${styles.pinnedCell} ${styles.columnPinned}` : styles.cell
+            }
+            style={cellStyleOf(null, pinned)}
+            aria-colindex={columnIndex + 1 + columnOffset}
+            title={
+              density === 'compact'
+                ? compactTitle(cell.column.columnDef as DataGridColumnDef<Row>, row.original)
+                : undefined
+            }
+            {...getCellProps(rowIndex, columnIndex + columnOffset)}
+          >
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>
+        );
+      })}
       {renderRowActions ? (
         <td
           role="gridcell"
