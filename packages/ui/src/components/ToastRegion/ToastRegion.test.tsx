@@ -104,6 +104,25 @@ describe('ToastRegion', () => {
     );
   });
 
+  it('the primary action calls its handler and leaves the toast open', async () => {
+    const manager = createToastManager();
+    const onAddDetails = vi.fn();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'You’re bringing Mango sago.',
+      timeout: 0,
+      action: { label: 'Add details', onClick: onAddDetails },
+      secondaryAction: { label: 'Undo', onClick: () => undefined },
+    });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    await userEvent.click(within(region).getByRole('button', { name: 'Add details' }));
+    expect(onAddDetails).toHaveBeenCalledTimes(1);
+    // A close would start at once and finish within a frame or two in jsdom, so wait past that.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByText('You’re bringing Mango sago.')).toBeInTheDocument();
+    expect(within(region).getByRole('dialog')).not.toHaveAttribute('data-ending-style');
+  });
+
   it('a toast without secondaryAction renders one action', async () => {
     const manager = createToastManager();
     render(<ToastRegion manager={manager} />);

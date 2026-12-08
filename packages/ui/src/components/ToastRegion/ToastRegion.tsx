@@ -150,7 +150,12 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
           applies `aria-label` after that merge, so `closeLabel` still names the control. */}
         <BaseToast.Close
           render={
-            <IconButton label={closeLabel} variant="ghost" size="sm">
+            <IconButton
+              label={closeLabel}
+              variant="ghost"
+              size="sm"
+              className={hasTwoActions ? styles.close : undefined}
+            >
               <CloseIcon />
             </IconButton>
           }

@@ -123,7 +123,8 @@
 }
 
 /* With both actions, the buttons take their own row under the text so the title keeps the width.
-   The close control stays beside the text, in the last column. */
+   The close control stays beside the text, in the last column, across both rows so its height
+   does not set the first row's. */
 .toast[data-two-actions] {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
@@ -135,6 +136,11 @@
 
 .toast[data-two-actions] .action {
   grid-row: 2;
+}
+
+/* Placed outright: left to auto-placement, the buttons already in row 2 would push it into column 3. */
+.toast[data-two-actions] .close {
+  grid-area: 1 / 4 / 3 / 5;
 }
 
 /* Forced colours drop the action's hover tint and leave the browser's own cue, its 1 px border
