@@ -122,6 +122,21 @@
   }
 }
 
+/* With both actions, the buttons take their own row under the text so the title keeps the width.
+   The close control stays beside the text, in the last column. */
+.toast[data-two-actions] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+
+.toast[data-two-actions] .content {
+  grid-column: 1 / 4;
+}
+
+.toast[data-two-actions] .action {
+  grid-row: 2;
+}
+
 /* Forced colours drop the action's hover tint and leave the browser's own cue, its 1 px border
    turned `Highlight`, which is under 3:1 from `ButtonText`. It gains a 2 px `Highlight` edge inside
    that border, as `Button` does, for a 3 px edge in all: an outline, its offset the border plus the

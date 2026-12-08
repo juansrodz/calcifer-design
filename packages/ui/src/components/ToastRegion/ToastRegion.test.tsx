@@ -71,6 +71,8 @@ describe('ToastRegion', () => {
       .getAllByRole('button')
       .map((button) => button.textContent);
     expect(buttonNames).toEqual(['Add details', 'Undo']);
+    // The styles key the two-button row off this attribute.
+    expect(within(region).getByRole('dialog')).toHaveAttribute('data-two-actions');
   });
 
   it('has no axe violations with both actions showing', async () => {
@@ -111,6 +113,19 @@ describe('ToastRegion', () => {
     });
     const region = await screen.findByRole('region', { name: 'Notifications' });
     expect(within(region).getAllByRole('button')).toHaveLength(1);
+    expect(within(region).getByRole('dialog')).not.toHaveAttribute('data-two-actions');
+  });
+
+  it('a lone secondary action is a single button, not the two-button row', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} />);
+    manager.add({
+      title: 'Remote removed',
+      secondaryAction: { label: 'Undo', onClick: () => undefined },
+    });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region).getAllByRole('button')).toHaveLength(1);
+    expect(within(region).getByRole('dialog')).not.toHaveAttribute('data-two-actions');
   });
 
   it('adds a secondary action to a toast through update', async () => {

@@ -69,7 +69,7 @@ export const Danger: Story = {
   ),
 };
 
-/** Two buttons side by side, such as Add details and Undo; either one closes the toast. */
+/** Two buttons on their own row under the title, such as Add details and Undo; either closes the toast. */
 export const WithTwoActions: Story = {
   render: (args) => (
     <>
@@ -93,9 +93,17 @@ export const WithTwoActions: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Claim a spot' }));
     const region = await screen.findByRole('region', { name: 'Notifications' });
-    const buttonNames = within(region)
-      .getAllByRole('button')
-      .map((button) => button.textContent);
-    await expect(buttonNames).toEqual(['Add details', 'Undo']);
+    const [addDetails, undo] = within(region).getAllByRole('button');
+    await expect([addDetails?.textContent, undo?.textContent]).toEqual(['Add details', 'Undo']);
+    // jsdom has no layout, so the row is pinned here: the buttons sit under the title, start-aligned
+    // with it, side by side.
+    const heading = within(region).getByRole('heading', { name: 'You’re bringing Mango sago.' });
+    const headingBox = heading.getBoundingClientRect();
+    const addDetailsBox = addDetails?.getBoundingClientRect();
+    const undoBox = undo?.getBoundingClientRect();
+    await expect(addDetailsBox?.top).toBeGreaterThanOrEqual(headingBox.bottom);
+    await expect(addDetailsBox?.left).toBeCloseTo(headingBox.left, 0);
+    await expect(undoBox?.top).toBeCloseTo(addDetailsBox?.top ?? 0, 0);
+    await expect(undoBox?.left).toBeGreaterThan(addDetailsBox?.right ?? Infinity);
   },
 };

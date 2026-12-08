@@ -29,7 +29,10 @@ export interface ToastOptions {
   /** Reusing an id updates that toast in place and restarts its dismiss timer. */
   id?: string;
   action?: ToastAction;
-  /** A second button after `action`, such as Undo. Pressing it runs `onClick` and closes the toast. */
+  /**
+   * A second button after `action`, such as Undo; with both, the buttons share a row under the text.
+   * Pressing it runs `onClick` and closes the toast; `action` leaves closing to its handler, as before.
+   */
   secondaryAction?: ToastAction;
 }
 
@@ -116,8 +119,14 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
   const { toasts, close } = BaseToast.useToastManager<ToastData>();
   return toasts.map((toastObject) => {
     const secondaryAction = toastObject.data?.secondaryAction;
+    const hasTwoActions = toastObject.actionProps !== undefined && secondaryAction !== undefined;
     return (
-      <BaseToast.Root key={toastObject.id} toast={toastObject} className={styles.toast}>
+      <BaseToast.Root
+        key={toastObject.id}
+        toast={toastObject}
+        className={styles.toast}
+        data-two-actions={hasTwoActions ? '' : undefined}
+      >
         <BaseToast.Content className={styles.content}>
           <BaseToast.Title className={styles.heading} />
           <BaseToast.Description className={styles.description} />
