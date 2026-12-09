@@ -11,6 +11,9 @@ export interface BrowserGridStorageOptions {
  * A `DataGridStorage` over the browser's storage, one JSON entry per grid. The storage is read when
  * `load` or `save` runs, not when this is called, so it is safe to create on a server. Each rejects
  * with the storage's own error, and `load` with a `SyntaxError` for a value that is not JSON.
+ *
+ * The key does not name the user: on a shared device put the signed-in user's id in `keyPrefix`
+ * (or pass `sessionStorage`), or the next user sees these saved filters and their search terms.
  */
 export function createBrowserGridStorage(options: BrowserGridStorageOptions = {}): DataGridStorage {
   const keyPrefix = options.keyPrefix ?? 'calcifer-data-grid:';

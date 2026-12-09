@@ -152,7 +152,6 @@ describe('createSettingsQueue', () => {
   it('calls nothing when a save resolves after dispose', async () => {
     const { queue, saves, send, onSettled } = createFixture();
     queue.enqueue(addFilter('first'));
-    queue.enqueue(addFilter('second'));
     queue.dispose();
     saves[0]?.resolve();
     await settle();
@@ -170,10 +169,53 @@ describe('createSettingsQueue', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps sending the queued saves in order after dispose, silently', async () => {
+    const { queue, saves, send, onSettled } = createFixture();
+    queue.enqueue(addFilter('first'));
+    queue.enqueue(addFilter('second'));
+    queue.dispose();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    saves[0]?.resolve();
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(namesOf(saves[1]?.settings ?? emptyDataGridSettings)).toEqual(['first', 'second']);
+
+    saves[1]?.resolve();
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it('still drops only a failed change after dispose', async () => {
+    const { queue, saves, send, onSettled } = createFixture();
+    queue.enqueue(addFilter('first'));
+    queue.enqueue(addFilter('second'));
+    queue.dispose();
+
+    saves[0]?.reject(new Error('offline'));
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(namesOf(saves[1]?.settings ?? emptyDataGridSettings)).toEqual(['second']);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it('sends a change made while the queue is busy before dispose, so an unmount flush is kept', async () => {
+    const { queue, saves, send } = createFixture();
+    queue.enqueue(addFilter('autosave'));
+    // The unmount flush: queued behind the save in flight, then the queue is disposed.
+    queue.enqueue(addFilter('flush'));
+    queue.dispose();
+    saves[0]?.resolve();
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(namesOf(saves[1]?.settings ?? emptyDataGridSettings)).toEqual(['autosave', 'flush']);
+  });
+
   it('sends nothing for a change made after dispose', () => {
     const { queue, send } = createFixture();
     queue.dispose();
-    queue.enqueue(addFilter('late'));
+    expect(queue.enqueue(addFilter('late'))).toEqual(emptyDataGridSettings);
     expect(send).not.toHaveBeenCalled();
   });
 });

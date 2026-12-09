@@ -15,7 +15,10 @@ export interface SettingsQueue {
   start: (confirmed: DataGridSettings) => void;
   /** Queues a change and returns the settings to show now: the confirmed ones with every change. */
   enqueue: (updater: SettingsUpdater) => DataGridSettings;
-  /** After this, nothing is sent and `onSettled` is not called. */
+  /**
+   * After this, `onSettled` is never called and `enqueue` does nothing; saves already queued still
+   * send, in order, so a change made just before is not lost.
+   */
   dispose: () => void;
 }
 
@@ -34,7 +37,7 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
 
   const sendNext = () => {
     const updater = queued[0];
-    if (updater === undefined || isSending || isDisposed) return;
+    if (updater === undefined || isSending) return;
     isSending = true;
     let sent: DataGridSettings;
     let saving: Promise<void>;
@@ -46,12 +49,11 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
       saving = Promise.reject(error);
     }
     const settle = (failure: { error: unknown } | null) => {
-      if (isDisposed) return;
       queued.shift();
       isSending = false;
       if (failure === null) confirmed = sent;
       try {
-        onSettled(shown(), failure);
+        if (!isDisposed) onSettled(shown(), failure);
       } finally {
         sendNext();
       }
@@ -74,7 +76,6 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
     },
     dispose: () => {
       isDisposed = true;
-      queued.length = 0;
     },
   };
 }
