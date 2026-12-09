@@ -71,9 +71,15 @@ persistence, Density, Selection scope), "Releases" item 4, "Done for each releas
 - **Types** (in `types.ts`, exported from `src/index.ts`):
 
   ```ts
-  export interface DataGridSavedLayout extends DataGridColumnLayout { density: DataGridDensity }
+  export interface DataGridSavedLayout extends DataGridColumnLayout {
+    density: DataGridDensity;
+  }
   export interface DataGridSavedFilter {
-    id: string; name: string; query: DataGridQuery; layout: DataGridSavedLayout; isDefault: boolean;
+    id: string;
+    name: string;
+    query: DataGridQuery;
+    layout: DataGridSavedLayout;
+    isDefault: boolean;
   }
   export interface DataGridSettings {
     version: 1;
@@ -105,7 +111,8 @@ persistence, Density, Selection scope), "Releases" item 4, "Done for each releas
     group?: string;
   }
   export interface DataGridExportRequest {
-    query: DataGridQuery; selectedRowIds: string[];
+    query: DataGridQuery;
+    selectedRowIds: string[];
     /** The visible column ids, in the order they show. */
     columns: string[];
   }
@@ -277,6 +284,7 @@ Two builders can run at once in two worktrees, merged as in release 3:
 `components/Menu/Menu.test.tsx`; Modify `src/index.ts` (type `MenuGroup`).
 
 **Interfaces:**
+
 - Produces: `MenuItem.tone`, `MenuItem.checked`, `MenuGroup`, `MenuProps.items: Array<MenuItem | MenuGroup>`.
 
 - [ ] **Step 1: Failing tests** in `Menu.test.tsx`:
@@ -291,8 +299,8 @@ Two builders can run at once in two worktrees, merged as in release 3:
   - axe passes on a menu with a group, a danger item and a checked item, open.
 - [ ] **Step 2:** `bunx vitest run src/components/Menu` — the new tests fail.
 - [ ] **Step 3:** Implement in `Menu.tsx`; CSS in `Menu.module.css` (`.item[data-tone='danger']`,
-  its `[data-highlighted]`, `.groupLabel` with `--text-xs`, `--font-semibold`, `--color-text-muted`,
-  padding `var(--space-2) var(--space-3)`). Story `GroupsAndTones` in `Menu.stories.tsx`.
+      its `[data-highlighted]`, `.groupLabel` with `--text-xs`, `--font-semibold`, `--color-text-muted`,
+      padding `var(--space-2) var(--space-3)`). Story `GroupsAndTones` in `Menu.stories.tsx`.
 - [ ] **Step 4:** `bunx vitest run src/components/Menu` — all pass, the plain snapshot unchanged.
 - [ ] **Step 5:** Commit `feat(ui): Menu items can be grouped under a label, marked dangerous or checked`.
 
@@ -303,6 +311,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 `browserGridStorage.test.ts`, `settingsQueue.test.ts`.
 
 **Interfaces:**
+
 - Produces:
   - `emptyDataGridSettings: DataGridSettings` (`{ version: 1, layout: null, savedFilters: [] }`).
   - `normaliseGridSettings<Row>(raw: unknown, columns, defaultDensity: DataGridDensity): DataGridSettings | null`.
@@ -338,6 +347,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 `DataGrid.tsx`; Test `DataGrid.settings.test.tsx`.
 
 **Interfaces:**
+
 - Consumes: Task 2's modules.
 - Produces:
   - `GridQuery.replaceQuery(query: DataGridQuery): void` — normalises, reports like any setter.
@@ -349,7 +359,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
     `userChangedLayout` flags (set by user-driven setters only).
 
 - [ ] **Step 1: Failing tests** in `DataGrid.settings.test.tsx`, with an in-memory storage whose
-  `load` and `save` return promises the test resolves or rejects:
+      `load` and `save` return promises the test resolves or rejects:
   - `loads the saved layout and reports it`: hidden `['status']` in stored layout → the Status header
     is gone after the load resolves; `onColumnLayoutChange` called once with it.
   - `applies the default filter on load and reports it in server mode`: `onQueryChange` called with
@@ -358,7 +368,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
   - `a query change before the load resolves keeps the user's query` (Review Focus 2) and
     `a layout change before the load keeps the user's layout`.
   - `an unreadable store is never written` (Review Focus 1): load rejects → `onSettingsError(error,
-    'load')`, then a column hide and 2000 ms (fake timers) → `save` never called. Same for
+'load')`, then a column hide and 2000 ms (fake timers) → `save` never called. Same for
     `{ version: 2 }`.
   - `a layout change saves once, 1000 ms after the last change`: two hides 500 ms apart → no save at
     999 ms after the second, one save at 1000 ms with both hidden.
@@ -369,9 +379,9 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
   - `without storage nothing loads and no settings region renders`.
 - [ ] **Step 2:** `bunx vitest run src/components/DataGrid/DataGrid.settings` — fail.
 - [ ] **Step 3:** Implement `replaceQuery`, `replaceLayout`, the density state and `useGridSettings`;
-  wire them in `DataGrid.tsx`; render the settings `LiveRegion` per Decisions.
+      wire them in `DataGrid.tsx`; render the settings `LiveRegion` per Decisions.
 - [ ] **Step 4:** `bunx vitest run src/components/DataGrid` — the new tests and every existing
-  DataGrid test pass.
+      DataGrid test pass.
 - [ ] **Step 5:** Commit `feat(ui): DataGrid loads, applies and autosaves the user's settings through a storage adapter`.
 
 ### Task 4: The more menu, density, reset layout and app items
@@ -381,6 +391,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 (`more`, `compactRows`, `resetLayout`); Test `DataGrid.menu.test.tsx`.
 
 **Interfaces:**
+
 - Consumes: Task 1's `Menu`; Task 3's `setUserDensity`, `resetLayout`, `scheduleLayoutSave`.
 - Produces: `GridCardHeaderProps.moreMenu?: { label: string; items: Array<MenuItem | MenuGroup> }`
   (the trigger and menu render in the toolbar after refresh); a `snapshotOf()` function in
@@ -398,7 +409,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
     `snapshot.rowIds` equal to the selection in shown order; with none selected and one highlighted,
     that one; with neither, `[]`.
   - `disabled functions see the snapshot`; `a danger app item has data-tone="danger"`; `a grouped app
-    item sits in a labelled group`.
+item sits in a labelled group`.
   - `snapshot.refresh calls onRefresh`.
   - axe passes with the menu open.
 - [ ] **Step 2:** `bunx vitest run src/components/DataGrid/DataGrid.menu` — fail.
@@ -413,6 +424,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 `csv.test.ts`, more cases in `DataGrid.menu.test.tsx`.
 
 **Interfaces:**
+
 - Produces: `dataGridCsv<Row>(rows: readonly Row[], columns: readonly DataGridColumnDef<Row, unknown>[]): string`;
   `downloadCsv(fileName: string, text: string): void`.
 
@@ -439,6 +451,7 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 `labels.ts` (the remaining keys); Test `DataGrid.savedFilters.test.tsx`.
 
 **Interfaces:**
+
 - Consumes: Task 3's `useGridSettings`, `replaceQuery`, `replaceLayout`, `setUserDensity`; the more
   menu's Save current filter item (add it to the menu items Task 4 builds; if Task 4 has not merged
   yet in this lane, add the item through `GridCardHeaderProps.moreMenu` when merging).
@@ -449,19 +462,19 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
     "Low stock", Save → `storage.save` got a filter with that name, the query and the layout; the
     dialog closes, focus is on the more button, the live region reads `Saved filter Low stock.`
   - `an empty name shows the error and keeps the dialog open`; `a name over 80 characters cannot be
-    typed`.
+typed`.
   - `a name matching another ignoring case warns, and saving replaces it`: one entry, same id.
   - `applying a saved filter sets its query and layout and marks it`; `changing a filter unmarks it`.
   - `the default toggle moves the default and announces it`; `pressing it again clears the default`.
   - `deleting a filter removes it and announces it`; `a failed delete puts it back and announces the
-    failure`.
+failure`.
   - `no saved-filters button with a read-only query, before the load resolves, or after a load
-    failure`.
+failure`.
   - axe passes with the popover open and with the dialog open.
 - [ ] **Step 2:** `bunx vitest run src/components/DataGrid/DataGrid.savedFilters` — fail.
 - [ ] **Step 3:** Implement per Decisions. The entry row lays out as: apply button (grows), Tag,
-  toggle, delete; `gap: var(--space-1)`; the list scrolls past 8 entries (`max-block-size` from
-  existing size tokens).
+      toggle, delete; `gap: var(--space-1)`; the list scrolls past 8 entries (`max-block-size` from
+      existing size tokens).
 - [ ] **Step 4:** `bunx vitest run src/components/DataGrid` — pass.
 - [ ] **Step 5:** Commit `feat(ui): DataGrid saved filters — save, apply, set a default and delete`.
 
@@ -471,18 +484,18 @@ Modify `DataGrid/types.ts` (the types in Decisions); Test `settings.test.ts`,
 `DataGrid.stories.test.tsx`; Create `.changeset/data-grid-saving.md`.
 
 - [ ] **Step 1:** Export `createBrowserGridStorage` and the types `DataGridStorage`, `DataGridSettings`,
-  `DataGridSavedFilter`, `DataGridSavedLayout`, `DataGridSnapshot`, `DataGridMenuItem`,
-  `DataGridExportRequest`, `MenuGroup`; add them to the dist test's expected exports.
+      `DataGridSavedFilter`, `DataGridSavedLayout`, `DataGridSnapshot`, `DataGridMenuItem`,
+      `DataGridExportRequest`, `MenuGroup`; add them to the dist test's expected exports.
 - [ ] **Step 2:** Stories: `SavedFilters` (browser storage under a story-only prefix, two seeded
-  filters, one default), `MoreMenu` (selection, app items with a group and a danger item that
-  `window.alert`s nothing — it writes to an on-page log), `Export` (client), `ServerSaving` (the mock
-  server, `onExport` logging the request, storage whose save fails every third call). Compose each in
-  `DataGrid.stories.test.tsx` with axe.
+      filters, one default), `MoreMenu` (selection, app items with a group and a danger item that
+      `window.alert`s nothing — it writes to an on-page log), `Export` (client), `ServerSaving` (the mock
+      server, `onExport` logging the request, storage whose save fails every third call). Compose each in
+      `DataGrid.stories.test.tsx` with axe.
 - [ ] **Step 3:** Changeset (ui minor): the new props, types and labels, the `Menu` additions, that
-  `density` is now the default the user's choice starts from, that `DataGridLabels` gains keys.
+      `density` is now the default the user's choice starts from, that `DataGridLabels` gains keys.
 - [ ] **Step 4:** `bun run check` — exit 0.
 - [ ] **Step 5:** Browser pass in Chromium (Playwright from the repo, `PLAYWRIGHT_SKIP_BROWSER_GC=1`):
-  each new story at 1280 and 390, light and dark; the more menu and saved-filters popover open; the
-  save dialog with the duplicate-name warning; a real CSV download opened and read back; forced
-  colours on the danger item and the applied filter's marker. Screenshots in the SDD workspace.
+      each new story at 1280 and 390, light and dark; the more menu and saved-filters popover open; the
+      save dialog with the duplicate-name warning; a real CSV download opened and read back; forced
+      colours on the danger item and the applied filter's marker. Screenshots in the SDD workspace.
 - [ ] **Step 6:** Commit `chore(ui): DataGrid release 4 exports, stories and changeset`.
