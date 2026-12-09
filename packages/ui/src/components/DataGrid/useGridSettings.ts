@@ -1,0 +1,292 @@
+import type { RowData } from '@tanstack/react-table';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import type { DataGridColumnDef } from './columns';
+import { normaliseColumnLayout } from './columnLayout';
+import type { DataGridLabels } from './labels';
+import {
+  emptyDataGridSettings,
+  isSameSavedLayout,
+  normaliseGridSettings,
+  rebaseSavedLayout,
+} from './settings';
+import { createSettingsQueue, type SettingsQueue, type SettingsUpdater } from './settingsQueue';
+import type {
+  DataGridDensity,
+  DataGridQuery,
+  DataGridSavedLayout,
+  DataGridSettings,
+  DataGridStorage,
+} from './types';
+import { useLatest } from './useLatest';
+
+/** How long after the user's last layout or density change the layout is saved. */
+const layoutSaveDelayMs = 1000;
+
+export interface UseGridSettingsOptions<Row extends RowData> {
+  /** Read once, on mount, as `storage` is. */
+  gridId: string;
+  storage: DataGridStorage | undefined;
+  columns: readonly DataGridColumnDef<Row, unknown>[];
+  /** The `density` prop: the density a reset goes back to. */
+  defaultDensity: DataGridDensity;
+  /** The column layout and density the grid shows. */
+  layout: DataGridSavedLayout;
+  /** The default saved filter may replace the query: no `initialQuery`, and not read-only. */
+  canApplyDefaultFilter: boolean;
+  /** Set once the user changes the query through the grid's controls. */
+  userChangedQueryRef: RefObject<boolean>;
+  /** Set once the user changes the column layout or the density. */
+  userChangedLayoutRef: RefObject<boolean>;
+  labels: Pick<DataGridLabels, 'layoutReset' | 'settingsSaveFailed'>;
+  onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
+  /** Shows a layout and its density, reporting it as a layout change. */
+  applyLayout: (layout: DataGridSavedLayout) => void;
+  /** Puts a query in place, reporting it as a query change. */
+  applyQuery: (query: DataGridQuery) => void;
+  /** Puts the column layout back to its defaults and the density back to `defaultDensity`. */
+  clearLayout: () => void;
+}
+
+export interface GridSettings {
+  /** `'off'` without storage; `'failed'` once a load fails, for the rest of the mount. */
+  status: 'off' | 'loading' | 'ready' | 'failed';
+  /** The settings with every change made so far, saved or not yet. */
+  settings: DataGridSettings;
+  /** `status === 'ready'`: settings can be saved. */
+  canSave: boolean;
+  /**
+   * Applies a change at once and saves it, announcing `success` once saved. A failed save is
+   * undone and announced. Resolves whether it saved; never settles after unmount.
+   */
+  update: (updater: SettingsUpdater, announce?: { success?: string }) => Promise<boolean>;
+  /** The user changed the layout or the density: save it once they stop changing it. */
+  scheduleLayoutSave: () => void;
+  /** Puts the layout and density back to the defaults, and saves that at once. */
+  resetLayout: () => void;
+  /** The text of the settings live region. */
+  announcement: string;
+}
+
+interface SaveWaiter {
+  resolve: (saved: boolean) => void;
+  success: string | undefined;
+}
+
+/**
+ * The user's settings for one grid: loaded once on mount, applied unless the user got there first,
+ * and saved one change at a time. Settings the grid could not read are never saved over.
+ */
+export function useGridSettings<Row extends RowData>(
+  options: UseGridSettingsOptions<Row>,
+): GridSettings {
+  const { gridId, storage, layout } = options;
+  const [mount] = useState({ gridId, storage });
+  const [status, setStatus] = useState<GridSettings['status']>(storage ? 'loading' : 'off');
+  const [settings, setSettings] = useState(emptyDataGridSettings);
+  const [announcement, setAnnouncement] = useState('');
+  const optionsRef = useLatest(options);
+  // Read by timers and promise callbacks, which outlive the render that made them.
+  const statusRef = useRef(status);
+  const queueRef = useRef<SettingsQueue | null>(null);
+  const waitersRef = useRef<SaveWaiter[]>([]);
+  // The layout the grid shows; set here too when this hook changes it, before the grid renders.
+  const layoutRef = useLatest(layout);
+  // The layout the saved settings hold once every queued change is in: the next save sends the
+  // change from it to the layout shown.
+  const savedLayoutRef = useRef(layout);
+  // What a `null` stored layout means: the layout the grid started with, or the one a reset made.
+  const fallbackLayoutRef = useRef(layout);
+  const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A layout save came due while the load was pending.
+  const layoutSaveDueRef = useRef(false);
+
+  const changeStatus = (nextStatus: GridSettings['status']) => {
+    statusRef.current = nextStatus;
+    setStatus(nextStatus);
+  };
+
+  // A live region speaks only when its text changes; a no-break space makes a repeat a change.
+  const announce = (message: string) => {
+    setAnnouncement((current) => (current === message ? `${message}\u00a0` : message));
+  };
+
+  const cancelLayoutSave = () => {
+    if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
+    layoutTimerRef.current = null;
+    layoutSaveDueRef.current = false;
+  };
+
+  /** The change from the saved layout to the shown one, as an updater; `null` if there is none. */
+  const takeLayoutChange = (): SettingsUpdater | null => {
+    const previous = savedLayoutRef.current;
+    const next = layoutRef.current;
+    if (isSameSavedLayout(previous, next)) return null;
+    savedLayoutRef.current = next;
+    const fallback = fallbackLayoutRef.current;
+    const columns = optionsRef.current.columns;
+    return (stored) => ({
+      ...stored,
+      layout: rebaseSavedLayout(stored.layout ?? fallback, previous, next, columns),
+    });
+  };
+
+  const enqueue = (updater: SettingsUpdater, success?: string): Promise<boolean> => {
+    const queue = queueRef.current;
+    if (queue === null || statusRef.current !== 'ready') return Promise.resolve(false);
+    return new Promise((resolve) => {
+      waitersRef.current.push({ resolve, success });
+      setSettings(queue.enqueue(updater));
+    });
+  };
+
+  const saveLayoutNow = () => {
+    layoutTimerRef.current = null;
+    if (statusRef.current === 'loading') {
+      layoutSaveDueRef.current = true;
+      return;
+    }
+    const updater = takeLayoutChange();
+    if (updater !== null) void enqueue(updater);
+  };
+
+  const settle = (shown: DataGridSettings, failure: { error: unknown } | null) => {
+    const waiter = waitersRef.current.shift();
+    setSettings(shown);
+    if (failure === null) {
+      if (waiter?.success !== undefined) announce(waiter.success);
+      waiter?.resolve(true);
+      return;
+    }
+    // The shown layout follows the settings back, keeping a change not saved yet.
+    const { columns, applyLayout, labels, onSettingsError } = optionsRef.current;
+    const shownLayout = shown.layout ?? fallbackLayoutRef.current;
+    const current = layoutRef.current;
+    const restored = rebaseSavedLayout(shownLayout, savedLayoutRef.current, current, columns);
+    savedLayoutRef.current = shownLayout;
+    if (!isSameSavedLayout(restored, current)) {
+      layoutRef.current = restored;
+      applyLayout(restored);
+    }
+    announce(labels.settingsSaveFailed);
+    waiter?.resolve(false);
+    try {
+      onSettingsError?.(failure.error, 'save');
+    } catch (error) {
+      // The app's own error, thrown where an event handler's would be.
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  };
+
+  const applyLoaded = (raw: DataGridSettings | null) => {
+    const {
+      columns,
+      defaultDensity,
+      canApplyDefaultFilter,
+      userChangedQueryRef,
+      userChangedLayoutRef,
+      applyLayout,
+      applyQuery,
+    } = optionsRef.current;
+    const loaded =
+      raw === null ? emptyDataGridSettings : normaliseGridSettings(raw, columns, defaultDensity);
+    if (loaded === null) {
+      failLoad(new Error('Unreadable grid settings'));
+      return;
+    }
+    queueRef.current?.start(loaded);
+    const defaultFilter = loaded.savedFilters.find((savedFilter) => savedFilter.isDefault);
+    const appliesFilter =
+      defaultFilter !== undefined && canApplyDefaultFilter && !userChangedQueryRef.current;
+    const layoutToApply = (appliesFilter ? defaultFilter.layout : null) ?? loaded.layout;
+    if (layoutToApply !== null && !userChangedLayoutRef.current) {
+      layoutRef.current = layoutToApply;
+      applyLayout(layoutToApply);
+    }
+    if (appliesFilter) applyQuery(defaultFilter.query);
+    savedLayoutRef.current = loaded.layout ?? fallbackLayoutRef.current;
+    setSettings(loaded);
+    changeStatus('ready');
+    if (layoutSaveDueRef.current) {
+      layoutSaveDueRef.current = false;
+      saveLayoutNow();
+    }
+  };
+
+  const failLoad = (error: unknown) => {
+    cancelLayoutSave();
+    changeStatus('failed');
+    optionsRef.current.onSettingsError?.(error, 'load');
+  };
+
+  const handlersRef = useLatest({ applyLoaded, failLoad, settle, takeLayoutChange });
+
+  useEffect(() => {
+    const { gridId: mountedGridId, storage: mountedStorage } = mount;
+    if (mountedStorage === undefined) return;
+    let active = true;
+    const queue = createSettingsQueue({
+      send: (sent) => mountedStorage.save(mountedGridId, sent),
+      onSettled: (shown, failure) => handlersRef.current.settle(shown, failure),
+    });
+    queueRef.current = queue;
+    // It reads refs only, so the one of this render does at unmount what the newest would.
+    const { takeLayoutChange: takeLayoutChangeOnUnmount } = handlersRef.current;
+    let loading: Promise<DataGridSettings | null>;
+    try {
+      loading = mountedStorage.load(mountedGridId);
+    } catch (error) {
+      loading = Promise.reject(error);
+    }
+    loading.then(
+      (raw) => {
+        if (active) handlersRef.current.applyLoaded(raw);
+      },
+      (error: unknown) => {
+        if (active) handlersRef.current.failLoad(error);
+      },
+    );
+    return () => {
+      active = false;
+      // A layout change still waiting out its delay is saved now; nothing answers it.
+      if (layoutTimerRef.current !== null) {
+        clearTimeout(layoutTimerRef.current);
+        layoutTimerRef.current = null;
+        const updater = statusRef.current === 'ready' ? takeLayoutChangeOnUnmount() : null;
+        if (updater !== null) queue.enqueue(updater);
+      }
+      queue.dispose();
+      queueRef.current = null;
+    };
+  }, [mount, handlersRef]);
+
+  return {
+    status,
+    settings,
+    canSave: status === 'ready',
+    update: (updater, announceOn) => enqueue(updater, announceOn?.success),
+    scheduleLayoutSave: () => {
+      if (mount.storage === undefined || statusRef.current === 'failed') return;
+      if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
+      layoutTimerRef.current = setTimeout(saveLayoutNow, layoutSaveDelayMs);
+    },
+    resetLayout: () => {
+      const { columns, defaultDensity, clearLayout, labels } = optionsRef.current;
+      cancelLayoutSave();
+      const resetTo = { ...normaliseColumnLayout(undefined, columns), density: defaultDensity };
+      layoutRef.current = resetTo;
+      fallbackLayoutRef.current = resetTo;
+      clearLayout();
+      if (statusRef.current === 'ready') {
+        savedLayoutRef.current = resetTo;
+        void enqueue((stored) => ({ ...stored, layout: null }), labels.layoutReset);
+        return;
+      }
+      // Saved once the load is in, so that a stored layout does not come back next time.
+      if (statusRef.current === 'loading') layoutSaveDueRef.current = true;
+      announce(labels.layoutReset);
+    },
+    announcement,
+  };
+}

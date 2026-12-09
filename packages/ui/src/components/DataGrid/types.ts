@@ -208,6 +208,7 @@ export interface DataGridProps<Row extends RowData> {
    * the action does nothing there: offer no button for it then, as the default does not.
    */
   filteredEmptyState?: (clearFilters: () => void) => ReactNode;
+  /** The row density the grid starts with, until the user chooses one or saved settings set it. */
   density?: DataGridDensity;
   /**
    * The tallest the scrolling body grows before it scrolls, as a CSS length. Defaults to the
@@ -236,5 +237,19 @@ export interface DataGridProps<Row extends RowData> {
   expandedRowIds?: string[];
   defaultExpandedRowIds?: string[];
   onExpandedRowIdsChange?: (rowIds: string[]) => void;
+  /**
+   * Keeps the user's settings for this grid, by `gridId`: the column layout and density, saved as
+   * they change them, and their saved filters. The grid loads them once, on mount, and applies the
+   * layout and the default saved filter unless the user has already changed them. Use
+   * `createBrowserGridStorage()`, or an adapter for the app's own backend. It and `gridId` are read
+   * once, on mount: remount the grid with a `key` to change them.
+   */
+  storage?: DataGridStorage;
+  /**
+   * The grid could not load (`'load'`) or save (`'save'`) the user's settings. After a failed load
+   * the grid saves nothing for the rest of its mount, so settings it could not read are never
+   * overwritten; a failed save is undone and announced.
+   */
+  onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
   labels?: Partial<DataGridLabels>;
 }

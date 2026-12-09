@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { filterableInventoryColumns } from './fixtures';
-import { emptyDataGridSettings, normaliseGridSettings, savedLayoutOf } from './settings';
-import type { DataGridSettings } from './types';
+import {
+  emptyDataGridSettings,
+  normaliseGridSettings,
+  rebaseSavedLayout,
+  savedLayoutOf,
+} from './settings';
+import type { DataGridSavedLayout, DataGridSettings } from './types';
 
 const columns = filterableInventoryColumns;
 
@@ -224,5 +229,52 @@ describe('emptyDataGridSettings', () => {
     expect(empty).toEqual({ version: 1, layout: null, savedFilters: [] });
     expect(Object.isFrozen(empty)).toBe(true);
     expect(Object.isFrozen(empty.savedFilters)).toBe(true);
+  });
+});
+
+describe('rebaseSavedLayout', () => {
+  const order = ['sku', 'name', 'category', 'location', 'quantity', 'status', 'updated'];
+
+  function layoutWith(change: Partial<DataGridSavedLayout> = {}): DataGridSavedLayout {
+    return { order, widths: {}, hidden: [], density: 'comfortable', ...change };
+  }
+
+  it('is the next layout when the base is the one the change started from', () => {
+    const previous = layoutWith({ hidden: ['sku'] });
+    const next = layoutWith({ hidden: ['sku', 'status'] });
+    expect(rebaseSavedLayout(previous, previous, next, columns)).toBe(next);
+  });
+
+  it('makes only the change from previous to next on another base', () => {
+    const base = layoutWith({ widths: { name: 200 }, density: 'compact' });
+    const previous = layoutWith({ hidden: ['sku'], widths: { name: 200, location: 120 } });
+    const next = layoutWith({
+      order: ['name', 'sku', 'category', 'location', 'quantity', 'status', 'updated'],
+      hidden: ['status'],
+      widths: { name: 200, quantity: 90 },
+    });
+
+    expect(rebaseSavedLayout(base, previous, next, columns)).toEqual({
+      order: next.order,
+      // Showing SKU again leaves the base's SKU shown; hiding Status hides it.
+      hidden: ['status'],
+      // Removing Location's width and setting Quantity's; Name's is no change.
+      widths: { name: 200, quantity: 90 },
+      density: 'compact',
+    });
+  });
+
+  it("keeps the base's order and takes a new density", () => {
+    const base = layoutWith({
+      order: ['updated', 'sku', 'name', 'category', 'location', 'quantity', 'status'],
+      hidden: ['category'],
+    });
+    const previous = layoutWith();
+    const next = layoutWith({ density: 'compact' });
+
+    expect(rebaseSavedLayout(base, previous, next, columns)).toEqual({
+      ...base,
+      density: 'compact',
+    });
   });
 });

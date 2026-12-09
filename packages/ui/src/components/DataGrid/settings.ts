@@ -1,6 +1,6 @@
 import type { RowData } from '@tanstack/react-table';
 import type { DataGridColumnDef } from './columns';
-import { normaliseColumnLayout } from './columnLayout';
+import { isSameColumnLayout, normaliseColumnLayout } from './columnLayout';
 import { columnsById, normaliseQuery } from './query';
 import type {
   DataGridColumnLayout,
@@ -34,6 +34,51 @@ export function savedLayoutOf(
     hidden: [...layout.hidden],
     density,
   };
+}
+
+/** Whether two saved layouts are the same, density included. */
+export function isSameSavedLayout(
+  first: DataGridSavedLayout,
+  second: DataGridSavedLayout,
+): boolean {
+  return first.density === second.density && isSameColumnLayout(first, second);
+}
+
+/**
+ * `base` with the change from `previous` to `next` made to it: the columns hidden or shown, the
+ * widths set or removed, a new order, a new density. When an earlier change is undone under it,
+ * a later change still applies on its own.
+ */
+export function rebaseSavedLayout<Row extends RowData>(
+  base: DataGridSavedLayout,
+  previous: DataGridSavedLayout,
+  next: DataGridSavedLayout,
+  columns: readonly DataGridColumnDef<Row, unknown>[],
+): DataGridSavedLayout {
+  if (isSameSavedLayout(base, previous)) return next;
+  const previousHidden = new Set(previous.hidden);
+  const nextHidden = new Set(next.hidden);
+  const hidden = [
+    ...base.hidden.filter((columnId) => !previousHidden.has(columnId) || nextHidden.has(columnId)),
+    ...next.hidden.filter((columnId) => !previousHidden.has(columnId)),
+  ];
+  const changedWidthIds = new Set(
+    [...Object.keys(previous.widths), ...Object.keys(next.widths)].filter(
+      (columnId) => previous.widths[columnId] !== next.widths[columnId],
+    ),
+  );
+  const widths = Object.fromEntries([
+    ...Object.entries(base.widths).filter(([columnId]) => !changedWidthIds.has(columnId)),
+    ...Object.entries(next.widths).filter(([columnId]) => changedWidthIds.has(columnId)),
+  ]);
+  const orderChanged =
+    previous.order.length !== next.order.length ||
+    previous.order.some((columnId, index) => columnId !== next.order[index]);
+  const layout = normaliseColumnLayout(
+    { order: orderChanged ? next.order : base.order, widths, hidden },
+    columns,
+  );
+  return { ...layout, density: previous.density === next.density ? base.density : next.density };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

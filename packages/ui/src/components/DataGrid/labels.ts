@@ -77,6 +77,10 @@ export interface DataGridLabels {
   expandColumn: string;
   expandRow: (rowLabel: string) => string;
   rowActions: string;
+  /** Announced once the column layout and density are back to the defaults. */
+  layoutReset: string;
+  /** Announced when the grid could not save a change to the user's settings and undid it. */
+  settingsSaveFailed: string;
 }
 
 const numberFormat = new Intl.NumberFormat('en-US');
@@ -137,6 +141,8 @@ export const defaultDataGridLabels: DataGridLabels = {
   expandColumn: 'Details',
   expandRow: (rowLabel) => `Show details for ${rowLabel}`,
   rowActions: 'Actions',
+  layoutReset: 'Layout reset.',
+  settingsSaveFailed: 'Couldn’t save your changes. They have been undone.',
 };
 
 /** The defaults with the given labels over them; a label given as undefined keeps its default. */

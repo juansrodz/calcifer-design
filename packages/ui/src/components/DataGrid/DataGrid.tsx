@@ -29,8 +29,10 @@ import {
 } from './GridStateRows';
 import { resolveDataGridLabels } from './labels';
 import { createQueryMatcher, isSameQuery } from './query';
-import type { DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
+import { savedLayoutOf } from './settings';
+import type { DataGridDensity, DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
+import { useGridSettings, type GridSettings } from './useGridSettings';
 import { useGridHighlight } from './useGridHighlight';
 import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
@@ -80,6 +82,7 @@ function formatCellValue(value: unknown): string {
 }
 
 export function DataGrid<Row extends RowData>({
+  gridId,
   heading,
   headingLevel = 2,
   rows,
@@ -133,6 +136,8 @@ export function DataGrid<Row extends RowData>({
   expandedRowIds,
   defaultExpandedRowIds,
   onExpandedRowIdsChange,
+  storage,
+  onSettingsError,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -158,12 +163,18 @@ export function DataGrid<Row extends RowData>({
     rows: readonly Row[];
     query: DataGridQuery;
   } | null>(null);
+  // Changes the user made through the grid's own controls, which settings loaded late leave be.
+  const userChangedQueryRef = useRef(false);
+  const userChangedLayoutRef = useRef(false);
   const gridQuery = useGridQuery({
     columns,
     initialQuery: queryEnabled ? initialQuery : { ...initialQuery, filters: {}, search: '' },
     initialSorting,
     query,
     onQueryChange,
+    onUserChange: () => {
+      userChangedQueryRef.current = true;
+    },
     // Called from event handlers and layout effects only, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
       // Rows that move under the selection would make it hard to see what it covers.
@@ -246,7 +257,51 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
-  const columnLayout = useColumnLayout({ columns, initialColumnLayout, onColumnLayoutChange });
+  // Called from event handlers only, after the settings below exist.
+  const noteUserLayoutChange = () => {
+    userChangedLayoutRef.current = true;
+    gridSettings.scheduleLayoutSave();
+  };
+  const columnLayout = useColumnLayout({
+    columns,
+    initialColumnLayout,
+    onColumnLayoutChange,
+    onUserChange: noteUserLayoutChange,
+  });
+  // The user's density, or saved settings', over the `density` prop; `null` follows the prop.
+  const [chosenDensity, setChosenDensity] = useState<DataGridDensity | null>(null);
+  const shownDensity = chosenDensity ?? density;
+  // The more menu's Compact rows sets it.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const setUserDensity = (nextDensity: DataGridDensity | null) => {
+    setChosenDensity(nextDensity);
+    noteUserLayoutChange();
+  };
+  // Annotated for the layout handler above, which calls it before this line has run.
+  const gridSettings: GridSettings = useGridSettings({
+    gridId,
+    storage,
+    columns,
+    defaultDensity: density,
+    layout: savedLayoutOf(columnLayout.layout, shownDensity),
+    canApplyDefaultFilter: initialQuery === undefined && queryEnabled,
+    userChangedQueryRef,
+    userChangedLayoutRef,
+    labels: resolvedLabels,
+    onSettingsError,
+    applyLayout: (savedLayout) => {
+      columnLayout.replaceLayout(savedLayout);
+      setChosenDensity((current) =>
+        (current ?? density) === savedLayout.density ? current : savedLayout.density,
+      );
+    },
+    applyQuery: gridQuery.replaceQuery,
+    clearLayout: () => {
+      userChangedLayoutRef.current = true;
+      columnLayout.replaceLayout({});
+      setChosenDensity(null);
+    },
+  });
 
   const table = useTable({
     features: dataGridFeatures,
@@ -327,7 +382,7 @@ export function DataGrid<Row extends RowData>({
   else if (entries.length === 0 && !showsLoadError) {
     stateKind = gridQuery.activeCount > 0 ? 'filteredEmpty' : 'empty';
   }
-  const rowHeight = estimatedRowHeight[density];
+  const rowHeight = estimatedRowHeight[shownDensity];
   const rowsPerViewport = Math.max(1, Math.floor((viewportHeight - headerHeight) / rowHeight));
   const rowsClickable = Boolean(onRowClick || highlightOnClick);
 
@@ -562,7 +617,7 @@ export function DataGrid<Row extends RowData>({
         entryIndex={virtualItem.index}
         firstEntryRow={headRowCount}
         measureRef={virtualizer.measureElement}
-        density={density}
+        density={shownDensity}
         columnPlacements={columnPlacements}
         columnOffset={columnOffset}
         highlighted={highlightedId === row.id}
@@ -709,6 +764,7 @@ export function DataGrid<Row extends RowData>({
         columnsPopover={columnControls.columnsPopover}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
+      {storage ? <LiveRegion message={gridSettings.announcement} politeness="polite" /> : null}
       <div
         ref={scrollRef}
         className={fill ? `${styles.scroll} ${styles.scrollFill}` : styles.scroll}
@@ -725,7 +781,7 @@ export function DataGrid<Row extends RowData>({
           aria-colcount={Math.max(columnCount, 1)}
           aria-multiselectable={selecting || undefined}
           aria-busy={loading || undefined}
-          data-density={density}
+          data-density={shownDensity}
           // The columns set the table's size and the room pinned columns leave at its ends.
           data-max-content={allColumnsFixed ? '' : undefined}
           data-select-column={selecting ? '' : undefined}
