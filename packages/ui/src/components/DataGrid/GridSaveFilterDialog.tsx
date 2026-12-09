@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { Dialog, type DialogProps } from '../Dialog/Dialog';
 import { Field } from '../Field/Field';
+import { LiveRegion } from '../LiveRegion/LiveRegion';
 import { TextInput } from '../TextInput/TextInput';
 import styles from './DataGrid.module.css';
 import type { DataGridLabels } from './labels';
@@ -55,6 +57,11 @@ export function GridSaveFilterDialog({
   const [useAsDefault, setUseAsDefault] = useState(false);
   const [triedEmpty, setTriedEmpty] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The names saved before the save in flight, which already shows its own name among them.
+  const [namesBeforeSave, setNamesBeforeSave] = useState<readonly string[] | null>(null);
+  // Said by the dialog's live region when focus is already in the name field.
+  const [spokenError, setSpokenError] = useState('');
+  const bodyRef = useRef<HTMLDivElement>(null);
   // Each opening starts empty; a save answered after its opening closed leaves a later one be.
   const [shownOpen, setShownOpen] = useState(open);
   const [opening, setOpening] = useState(0);
@@ -67,22 +74,37 @@ export function GridSaveFilterDialog({
       setUseAsDefault(false);
       setTriedEmpty(false);
       setSaving(false);
+      setNamesBeforeSave(null);
+      setSpokenError('');
     }
   }
   const trimmedName = name.trim();
-  const replacedName = matchingSavedName(savedNames, name);
+  const replacedName = matchingSavedName(namesBeforeSave ?? savedNames, name);
+  const warning = replacedName === undefined ? undefined : labels.filterNameExists(replacedName);
 
   const save = async () => {
     if (saving) return;
     if (trimmedName === '') {
-      setTriedEmpty(true);
+      const nameField = bodyRef.current?.querySelector<HTMLInputElement>('input[type="text"]');
+      if (nameField && document.activeElement === nameField) {
+        // Focus is already here, so the live region says it; a repeat differs by a no-break space.
+        const message = labels.filterNameRequired;
+        setTriedEmpty(true);
+        setSpokenError((current) => (current === message ? `${message}\u00a0` : message));
+        return;
+      }
+      // The error is in place before focus lands, so the field is read with it.
+      flushSync(() => setTriedEmpty(true));
+      nameField?.focus();
       return;
     }
     setSaving(true);
+    setNamesBeforeSave(savedNames);
     const savedFrom = opening;
     const saved = await onSave(trimmedName, useAsDefault);
     if (openingRef.current !== savedFrom) return;
     setSaving(false);
+    setNamesBeforeSave(null);
     if (saved) onOpenChange(false);
   };
 
@@ -105,20 +127,21 @@ export function GridSaveFilterDialog({
         </>
       }
     >
-      <div className={styles.saveFilterBody}>
+      <div ref={bodyRef} className={styles.saveFilterBody}>
         <Field
           label={labels.filterName}
           required
           error={triedEmpty && trimmedName === '' ? labels.filterNameRequired : undefined}
-          description={
-            replacedName === undefined ? undefined : labels.filterNameExists(replacedName)
-          }
+          description={warning}
         >
           <TextInput
             value={name}
             maxLength={maxFilterNameLength}
             autoComplete="off"
-            onValueChange={setName}
+            onValueChange={(nextName) => {
+              setName(nextName);
+              setSpokenError('');
+            }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
               event.preventDefault();
@@ -131,6 +154,8 @@ export function GridSaveFilterDialog({
           checked={useAsDefault}
           onCheckedChange={setUseAsDefault}
         />
+        {/* A description that appears while typing is not read, so the warning is said here. */}
+        <LiveRegion message={warning ?? spokenError} politeness="polite" />
       </div>
     </Dialog>
   );

@@ -258,8 +258,30 @@ describe('saving a filter', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(nameField).toHaveAttribute('aria-invalid', 'true');
     expect(nameField).toHaveAccessibleDescription(expect.stringContaining('Enter a name.'));
+    // Focus moves to the field, so a screen reader reads it with its error.
+    expect(nameField).toHaveFocus();
     expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
     expect(storage.save).not.toHaveBeenCalled();
+  });
+
+  it('Enter on an empty name announces the error, as focus is already in the field', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage();
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await waitFor(() => expect(nameField).toHaveFocus());
+    const dialogRegion = within(dialog).getByRole('status');
+    expect(dialogRegion).toHaveTextContent(/^$/);
+    await user.keyboard('{Enter}');
+    expect(dialogRegion).toHaveTextContent('Enter a name.');
+    expect(nameField).toHaveAttribute('aria-invalid', 'true');
+    // A second try is a change of text, so it is spoken again.
+    const firstText = dialogRegion.textContent;
+    await user.keyboard('{Enter}');
+    expect(dialogRegion.textContent).not.toBe(firstText);
+    expect(dialogRegion).toHaveTextContent('Enter a name.');
   });
 
   it('Enter in the name field saves', async () => {
@@ -307,8 +329,15 @@ describe('saving a filter', () => {
     await settleLoad();
     const dialog = await openSaveDialog(user);
     const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
-    await user.type(nameField, 'LOW stock');
+    const dialogRegion = within(dialog).getByRole('status');
+    await user.type(nameField, 'LOW stoc');
+    expect(dialogRegion).toHaveTextContent(/^$/);
+    await user.type(nameField, 'k');
     expect(nameField).toHaveAccessibleDescription(
+      'A saved filter named “Low stock” exists. Saving replaces it.',
+    );
+    // A description is not read as it appears, so the dialog's live region says it too.
+    expect(dialogRegion).toHaveTextContent(
       'A saved filter named “Low stock” exists. Saving replaces it.',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -319,6 +348,33 @@ describe('saving a filter', () => {
       ['out-of-stock', 'Out of stock'],
     ]);
     expect(savedFilters[0]?.query.filters).toEqual({ status: 'in stock' });
+  });
+
+  it('while a new name saves, the dialog does not warn that it exists', async () => {
+    const user = userEvent.setup();
+    let finishSave: (() => void) | undefined;
+    const storage: DataGridStorage = {
+      load: vi.fn(() => Promise.resolve(null)),
+      save: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      ),
+    };
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, 'Fresh');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(storage.save).toHaveBeenCalledTimes(1);
+    expect(dialog).not.toHaveTextContent('exists');
+    expect(nameField).not.toHaveAccessibleDescription(expect.stringContaining('exists'));
+    await act(async () => {
+      finishSave?.();
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('a failed save keeps the dialog open with the name and announces the failure', async () => {
