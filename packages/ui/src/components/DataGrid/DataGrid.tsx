@@ -17,6 +17,7 @@ import type { MenuItem } from '../Menu/Menu';
 import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
+import { dataGridCsv, downloadCsv } from './csv';
 import styles from './DataGrid.module.css';
 import { GridCardHeader, type GridCardHeaderProps } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
@@ -147,6 +148,8 @@ export function DataGrid<Row extends RowData>({
   storage,
   onSettingsError,
   moreMenuItems,
+  enableExport = false,
+  onExport,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -735,7 +738,30 @@ export function DataGrid<Row extends RowData>({
       refresh: () => onRefresh?.(),
     };
   };
-  const hasMoreMenu = storage !== undefined || (moreMenuItems?.length ?? 0) > 0;
+  // In server mode the app exports, so without its handler there is nothing to offer.
+  const exportEnabled = enableExport && (!serverMode || onExport !== undefined);
+  const hasMoreMenu = storage !== undefined || exportEnabled || (moreMenuItems?.length ?? 0) > 0;
+  /** Client mode downloads the selected rows, else the matching rows; server mode asks the app. */
+  const exportRows = () => {
+    const { selectedIds } = selection;
+    if (serverMode) {
+      onExport?.({
+        query: gridQuery.query,
+        selectedRowIds: [...selectedIds],
+        columns: leafColumns.map((column) => column.id),
+      });
+      return;
+    }
+    const exportedRows =
+      selectedIds.size > 0 ? tableRows.filter((row) => selectedIds.has(row.id)) : tableRows;
+    downloadCsv(
+      `${gridId}.csv`,
+      dataGridCsv(
+        exportedRows.map((row) => row.original),
+        leafColumns.map((column) => column.columnDef as DataGridColumnDef<Row>),
+      ),
+    );
+  };
   let moreMenu: GridCardHeaderProps['moreMenu'];
   if (hasMoreMenu) {
     const atDefaults = isSameSavedLayout(
@@ -756,6 +782,9 @@ export function DataGrid<Row extends RowData>({
         disabled: atDefaults,
         onSelect: gridSettings.resetLayout,
       },
+      ...(exportEnabled
+        ? [{ id: 'export', label: resolvedLabels.export, onSelect: exportRows }]
+        : []),
     ];
     moreMenu = {
       label: resolvedLabels.more,

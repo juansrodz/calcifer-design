@@ -6,6 +6,7 @@ import { installElementSize } from '../../../test/elementSize';
 import { DataGrid } from './DataGrid';
 import { filterableInventoryColumns, makeInventoryRows, type InventoryRow } from './fixtures';
 import type {
+  DataGridExportRequest,
   DataGridMenuItem,
   DataGridSettings,
   DataGridSnapshot,
@@ -433,5 +434,246 @@ describe('app items', () => {
     await openMenu();
     await screen.findByRole('group', { name: 'Danger zone' });
     expect(await axeDocument()).toHaveNoViolations();
+  });
+});
+
+interface Download {
+  fileName: string;
+  url: string;
+  attached: boolean;
+  blob: Blob;
+}
+
+/** Stands in for the browser's blob URLs and the anchor's click, and records each download. */
+function stubDownloads() {
+  const downloads: Download[] = [];
+  const blobs = new Map<string, Blob>();
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const createObjectURL = vi.fn((blob: Blob) => {
+    const url = `blob:export-${blobs.size + 1}`;
+    blobs.set(url, blob);
+    return url;
+  });
+  const revokeObjectURL = vi.fn();
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function recordClick(this: HTMLAnchorElement) {
+      const blob = blobs.get(this.href);
+      if (!blob) throw new Error(`No blob for ${this.href}`);
+      downloads.push({
+        fileName: this.download,
+        url: this.href,
+        attached: this.isConnected,
+        blob,
+      });
+    });
+  return {
+    downloads,
+    createObjectURL,
+    revokeObjectURL,
+    click,
+    restore: () => {
+      click.mockRestore();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    },
+  };
+}
+
+/** The downloaded file's text, with its byte order mark kept as the first character. */
+async function textOf(download: Download | undefined): Promise<string> {
+  if (!download) throw new Error('Nothing was downloaded');
+  const bytes = new Uint8Array(await download.blob.arrayBuffer());
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+}
+
+function csvRowsOf(text: string): string[][] {
+  return text
+    .replace('\uFEFF', '')
+    .split('\r\n')
+    .filter((line) => line !== '')
+    .map((line) => line.split(','));
+}
+
+describe('Export', () => {
+  let downloadStubs: ReturnType<typeof stubDownloads>;
+
+  beforeEach(() => {
+    downloadStubs = stubDownloads();
+  });
+
+  afterEach(() => {
+    downloadStubs.restore();
+  });
+
+  const exportGrid = (overrides: Partial<GridProps> = {}) =>
+    gridElement({ gridId: 'inventory', enableExport: true, ...overrides });
+
+  it('shows the more button with Export after Reset layout and before the app items', async () => {
+    render(exportGrid({ moreMenuItems: [appItem()] }));
+    const menu = await openMenu();
+    expect(menuItemsOf(menu).map((item) => item.textContent)).toEqual([
+      'Compact rows',
+      'Reset layout',
+      'Export',
+      'Archive',
+    ]);
+    const archive = within(menu).getByRole('menuitem', { name: 'Archive' });
+    expect(archive.previousElementSibling).toHaveAttribute('role', 'separator');
+  });
+
+  it('is the only reason for the more button and uses the label given', async () => {
+    render(exportGrid({ labels: { export: 'Download CSV' } }));
+    const menu = await openMenu();
+    expect(menuItemsOf(menu).map((item) => item.textContent)).toEqual([
+      'Compact rows',
+      'Reset layout',
+      'Download CSV',
+    ]);
+    expect(liveRegions()).toHaveLength(2);
+  });
+
+  it('has no Export item without enableExport', async () => {
+    render(gridElement({ moreMenuItems: [appItem()] }));
+    const menu = await openMenu();
+    expect(within(menu).queryByRole('menuitem', { name: 'Export' })).toBeNull();
+  });
+
+  it('has no Export item in server mode without onExport, and no menu at all when alone', async () => {
+    const { unmount } = render(exportGrid({ mode: 'server', onQueryChange: vi.fn() }));
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+    unmount();
+
+    render(exportGrid({ mode: 'server', onQueryChange: vi.fn(), moreMenuItems: [appItem()] }));
+    const menu = await openMenu();
+    expect(within(menu).queryByRole('menuitem', { name: 'Export' })).toBeNull();
+  });
+
+  it('downloads the selected rows only, as gridId.csv, in the order shown', async () => {
+    render(
+      exportGrid({
+        initialSorting: [{ id: 'sku', desc: true }],
+        selectionMode: 'multiple',
+        defaultSelectedRowIds: ['item-3', 'item-15'],
+      }),
+    );
+    await choose('Export');
+    const { downloads, createObjectURL, revokeObjectURL } = downloadStubs;
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0]?.fileName).toBe('inventory.csv');
+    expect(downloads[0]?.blob.type).toContain('text/csv');
+    const text = await textOf(downloads[0]);
+    expect(text.startsWith('\uFEFF')).toBe(true);
+    expect(text.endsWith('\r\n')).toBe(true);
+    const rows = makeInventoryRows(20);
+    const expected = ['item-15', 'item-3'].map((rowId) => {
+      const row = rows.find((candidate) => candidate.id === rowId) as InventoryRow;
+      return [
+        row.sku,
+        row.name,
+        row.category,
+        row.location,
+        String(row.quantity),
+        row.status,
+        row.updated,
+      ];
+    });
+    expect(csvRowsOf(text)).toEqual([
+      ['SKU', 'Name', 'Category', 'Location', 'Quantity', 'Status', 'Updated'],
+      ...expected,
+    ]);
+    // The link was in the document when it was clicked, and is gone, with its URL, after.
+    expect(downloads[0]?.attached).toBe(true);
+    expect(document.querySelector('a[download]')).toBeNull();
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith(downloads[0]?.url);
+  });
+
+  it('downloads every matching row in the order shown when none is selected', async () => {
+    render(
+      exportGrid({
+        initialQuery: { filters: { category: ['Safety'] } },
+        initialSorting: [{ id: 'sku', desc: true }],
+        selectionMode: 'multiple',
+        // A highlighted row does not narrow the file.
+        highlightedRowId: 'item-7',
+      }),
+    );
+    await choose('Export');
+    const [header, ...body] = csvRowsOf(await textOf(downloadStubs.downloads[0]));
+    expect(header).toHaveLength(7);
+    expect(body.map((line) => line[0])).toEqual([
+      'SKU-1018',
+      'SKU-1014',
+      'SKU-1010',
+      'SKU-1006',
+      'SKU-1002',
+    ]);
+    expect(body.every((line) => line[2] === 'Safety')).toBe(true);
+  });
+
+  it('downloads all the rows of an unfiltered grid, header first', async () => {
+    render(exportGrid());
+    await choose('Export');
+    const lines = csvRowsOf(await textOf(downloadStubs.downloads[0]));
+    expect(lines).toHaveLength(21);
+    expect(lines[1]?.[0]).toBe('SKU-1000');
+  });
+
+  it('follows the layout: hidden columns are left out, the rest in the order they show', async () => {
+    render(
+      exportGrid({
+        initialColumnLayout: { hidden: ['location'], order: ['name', 'sku'] },
+        selectionMode: 'multiple',
+        defaultSelectedRowIds: ['item-2'],
+      }),
+    );
+    await choose('Export');
+    const [header, row] = csvRowsOf(await textOf(downloadStubs.downloads[0]));
+    expect(header).toEqual(['Name', 'SKU', 'Category', 'Quantity', 'Status', 'Updated']);
+    expect(row?.slice(0, 2)).toEqual(['Washer 8 mm', 'SKU-1001']);
+  });
+
+  it('server mode hands the app the query, the selected ids and the visible columns', async () => {
+    const onExport = vi.fn<(request: DataGridExportRequest) => void>();
+    render(
+      exportGrid({
+        mode: 'server',
+        onQueryChange: vi.fn(),
+        onExport,
+        initialSorting: [{ id: 'sku', desc: true }],
+        initialColumnLayout: { hidden: ['location'], order: ['name', 'sku'] },
+        selectionMode: 'multiple',
+        defaultSelectedRowIds: ['item-3', 'item-15'],
+      }),
+    );
+    await choose('Export');
+    expect(onExport).toHaveBeenCalledTimes(1);
+    expect(onExport).toHaveBeenCalledWith({
+      query: { sorting: [{ id: 'sku', desc: true }], filters: {}, matchMode: 'all', search: '' },
+      selectedRowIds: ['item-3', 'item-15'],
+      columns: ['name', 'sku', 'category', 'quantity', 'status', 'updated'],
+    });
+    // The app does the rest: nothing is downloaded here.
+    expect(downloadStubs.createObjectURL).not.toHaveBeenCalled();
+    expect(downloadStubs.click).not.toHaveBeenCalled();
+  });
+
+  it('server mode with nothing selected sends no ids', async () => {
+    const onExport = vi.fn<(request: DataGridExportRequest) => void>();
+    render(exportGrid({ mode: 'server', onQueryChange: vi.fn(), onExport }));
+    await choose('Export');
+    expect(onExport.mock.calls[0]?.[0].selectedRowIds).toEqual([]);
+  });
+
+  it('client mode ignores onExport', async () => {
+    const onExport = vi.fn();
+    render(exportGrid({ onExport }));
+    await choose('Export');
+    expect(onExport).not.toHaveBeenCalled();
+    expect(downloadStubs.downloads).toHaveLength(1);
   });
 });
