@@ -89,6 +89,28 @@ function createStorage(loaded: DataGridSettings | null = null) {
   };
 }
 
+/** Storage that loads nothing and holds each save until the test finishes it. */
+function createHeldSaveStorage() {
+  let resolveSave: (() => void) | undefined;
+  const storage: DataGridStorage = {
+    load: vi.fn(() => Promise.resolve(null)),
+    save: vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    ),
+  };
+  return {
+    storage,
+    finishSave: async () => {
+      await act(async () => {
+        resolveSave?.();
+      });
+    },
+  };
+}
+
 /** Lets the load resolve and React commit what it set. */
 async function settleLoad() {
   await act(async () => {
@@ -352,16 +374,7 @@ describe('saving a filter', () => {
 
   it('while a new name saves, the dialog does not warn that it exists', async () => {
     const user = userEvent.setup();
-    let finishSave: (() => void) | undefined;
-    const storage: DataGridStorage = {
-      load: vi.fn(() => Promise.resolve(null)),
-      save: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            finishSave = resolve;
-          }),
-      ),
-    };
+    const { storage, finishSave } = createHeldSaveStorage();
     render(gridElement({ storage }));
     await settleLoad();
     const dialog = await openSaveDialog(user);
@@ -371,24 +384,13 @@ describe('saving a filter', () => {
     expect(storage.save).toHaveBeenCalledTimes(1);
     expect(dialog).not.toHaveTextContent('exists');
     expect(nameField).not.toHaveAccessibleDescription(expect.stringContaining('exists'));
-    await act(async () => {
-      finishSave?.();
-    });
+    await finishSave();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('a query change while the save is out leaves the new filter unmarked', async () => {
     const user = userEvent.setup();
-    let finishSave: (() => void) | undefined;
-    const storage: DataGridStorage = {
-      load: vi.fn(() => Promise.resolve(null)),
-      save: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            finishSave = resolve;
-          }),
-      ),
-    };
+    const { storage, finishSave } = createHeldSaveStorage();
     render(gridElement({ storage }));
     await settleLoad();
     const dialog = await openSaveDialog(user);
@@ -398,9 +400,7 @@ describe('saving a filter', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     // The grid no longer shows the saved query once the user sorts.
     await user.click(screen.getByRole('columnheader', { name: 'Name' }));
-    await act(async () => {
-      finishSave?.();
-    });
+    await finishSave();
     await settleLoad();
     const popover = await openSavedFilters(user);
     expect(within(popover).getByRole('button', { name: 'Fresh' })).not.toHaveAttribute(

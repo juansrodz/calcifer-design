@@ -45,6 +45,13 @@ function createRecordingStorage() {
   return { storage, saves };
 }
 
+/** Lets the load resolve and React commit what it set. */
+async function settleLoad() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 function appItem(change: Partial<DataGridMenuItem<InventoryRow>> = {}) {
   return { id: 'archive', label: 'Archive', onSelect: vi.fn(), ...change };
 }
@@ -120,9 +127,7 @@ describe('the more button', () => {
 
     const { storage } = createRecordingStorage();
     render(gridElement({ storage }));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await settleLoad();
     expect(toolbarButtonNames()).toEqual(['Filters', 'Columns', 'More']);
   });
 
@@ -226,9 +231,7 @@ describe('Reset layout', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { storage, saves } = createRecordingStorage();
     render(gridElement({ storage }));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await settleLoad();
     await choose('Compact rows', user);
     await choose('Reset layout', user);
     await waitFor(() => expect(saves.at(-1)?.layout).toBeNull());
