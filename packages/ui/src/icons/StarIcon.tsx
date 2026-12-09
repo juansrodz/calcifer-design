@@ -1,13 +1,13 @@
 /**
- * The star glyph: a five-pointed outline. Internal on purpose, like the library's other icons: the
- * barrel does not export it and the button around it carries the accessible name. It declares no
- * size; the control that holds it sizes it.
+ * The star glyph: a five-pointed outline, filled with the ink when `filled`. Internal on purpose,
+ * like the library's other icons: the barrel does not export it and the button around it carries
+ * the accessible name. It declares no size; the control that holds it sizes it.
  */
-export function StarIcon() {
+export function StarIcon({ filled = false }: { filled?: boolean }) {
   return (
     <svg
       viewBox="0 0 16 16"
-      fill="none"
+      fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"

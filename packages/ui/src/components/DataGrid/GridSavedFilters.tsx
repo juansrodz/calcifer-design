@@ -119,7 +119,7 @@ export function GridSavedFilters({
               pressed={entry.isDefault}
               onClick={() => onToggleDefault(entry.id)}
             >
-              <StarIcon />
+              <StarIcon filled={entry.isDefault} />
             </IconButton>
             <IconButton
               label={labels.deleteSavedFilter(entry.name)}

@@ -545,6 +545,20 @@ describe('the saved-filters popover', () => {
     expect(within(popover).getAllByText('Default')).toHaveLength(1);
   });
 
+  it('the pressed default star is filled, the others are outlines', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock({ isDefault: true }), outOfStock()]));
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    const starOf = (name: string) =>
+      within(popover)
+        .getByRole('button', { name: `Use ${name} as my default` })
+        .querySelector('svg');
+    expect(starOf('Low stock')).toHaveAttribute('fill', 'currentColor');
+    expect(starOf('Out of stock')).toHaveAttribute('fill', 'none');
+  });
+
   it('pressing it again clears the default', async () => {
     const user = userEvent.setup();
     const { storage, saves } = createStorage(settingsWith([lowStock({ isDefault: true })]));
@@ -700,7 +714,10 @@ describe('when the grid is hidden and shown again', () => {
 
   it('saves nothing until storage is read again, and keeps the filter the user applied', async () => {
     const user = userEvent.setup();
-    const stored = settingsWith([lowStock({ isDefault: true, layout: savedLayout() }), outOfStock()]);
+    const stored = settingsWith([
+      lowStock({ isDefault: true, layout: savedLayout() }),
+      outOfStock(),
+    ]);
     const { storage, saves, answerLoad } = createSlowStorage(stored);
     const { rerender } = render(hostElement(storage, true));
     await answerLoad(0);
