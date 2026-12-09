@@ -2,6 +2,7 @@ import type { RowData } from '@tanstack/react-table';
 import { useEffect, useRef, useState } from 'react';
 import type { DataGridColumnDef } from './columns';
 import type { DataGridLabels } from './labels';
+import { changedLiveMessage } from './liveMessage';
 import {
   defaultSavedLayoutOf,
   emptyDataGridSettings,
@@ -128,9 +129,8 @@ export function useGridSettings<Row extends RowData>(
     setStatus(nextStatus);
   };
 
-  // A live region speaks only when its text changes; a no-break space makes a repeat a change.
   const announce = (message: string) => {
-    setAnnouncement((current) => (current === message ? `${message}\u00a0` : message));
+    setAnnouncement((current) => changedLiveMessage(current, message));
   };
 
   const cancelLayoutSave = () => {

@@ -8,6 +8,7 @@ import { LiveRegion } from '../LiveRegion/LiveRegion';
 import { TextInput } from '../TextInput/TextInput';
 import styles from './DataGrid.module.css';
 import type { DataGridLabels } from './labels';
+import { changedLiveMessage } from './liveMessage';
 import { maxFilterNameLength } from './settings';
 import { useLatest } from './useLatest';
 
@@ -35,7 +36,7 @@ export interface GridSaveFilterDialogProps {
 }
 
 /** The saved name that `name` would replace, ignoring case; `undefined` when it replaces none. */
-export function matchingSavedName(savedNames: readonly string[], name: string): string | undefined {
+function matchingSavedName(savedNames: readonly string[], name: string): string | undefined {
   const needle = name.trim().toLowerCase();
   if (needle === '') return undefined;
   return savedNames.find((savedName) => savedName.toLowerCase() === needle);
@@ -87,10 +88,9 @@ export function GridSaveFilterDialog({
     if (trimmedName === '') {
       const nameField = bodyRef.current?.querySelector<HTMLInputElement>('input[type="text"]');
       if (nameField && document.activeElement === nameField) {
-        // Focus is already here, so the live region says it; a repeat differs by a no-break space.
-        const message = labels.filterNameRequired;
+        // Focus is already here, so the live region says it.
         setTriedEmpty(true);
-        setSpokenError((current) => (current === message ? `${message}\u00a0` : message));
+        setSpokenError((current) => changedLiveMessage(current, labels.filterNameRequired));
         return;
       }
       // The error is in place before focus lands, so the field is read with it.
