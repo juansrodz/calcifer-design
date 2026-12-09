@@ -27,6 +27,35 @@ export interface DataGridColumnLayout {
   hidden: string[];
 }
 
+/** A column layout with the row density it was saved with. */
+export interface DataGridSavedLayout extends DataGridColumnLayout {
+  density: DataGridDensity;
+}
+
+/** A query and layout the user named and saved, to apply again later. */
+export interface DataGridSavedFilter {
+  id: string;
+  name: string;
+  query: DataGridQuery;
+  layout: DataGridSavedLayout;
+  isDefault: boolean;
+}
+
+/** Everything the grid keeps for one user, by `gridId`. */
+export interface DataGridSettings {
+  version: 1;
+  /** The user's layout, saved as they change it; `null` once they reset it. */
+  layout: DataGridSavedLayout | null;
+  savedFilters: DataGridSavedFilter[];
+}
+
+/** Where a grid keeps its settings: the browser's storage, or the app's own backend. */
+export interface DataGridStorage {
+  /** Resolves `null` when nothing is stored for the grid. */
+  load: (gridId: string) => Promise<DataGridSettings | null>;
+  save: (gridId: string, settings: DataGridSettings) => Promise<void>;
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
