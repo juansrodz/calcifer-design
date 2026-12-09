@@ -86,7 +86,7 @@ function isGroup(entry: MenuItem | MenuGroup): entry is MenuGroup {
   return 'items' in entry;
 }
 
-function isCheckItem(item: MenuItem): boolean {
+function isCheckItem(item: MenuItem): item is MenuItem & { checked: boolean } {
   return item.checked !== undefined;
 }
 
@@ -99,29 +99,12 @@ function hasCheckItem(entries: Array<MenuItem | MenuGroup>): boolean {
 
 function MenuEntry({ item, keepsStartSlot }: { item: MenuItem; keepsStartSlot: boolean }) {
   const tone = item.tone === 'danger' ? 'danger' : undefined;
-  return (
-    <>
-      {item.separatorBefore === true ? <BaseMenu.Separator className={styles.separator} /> : null}
-      {item.checked === undefined ? (
-        <BaseMenu.Item
-          className={styles.item}
-          data-tone={tone}
-          disabled={item.disabled}
-          onClick={item.onSelect}
-          // Typeahead reads the item's text otherwise, and the slot's (an avatar's
-          // initials) comes first.
-          label={item.label}
-        >
-          {hasContent(item.startIcon) ? (
-            <span className={styles.startIcon} aria-hidden="true">
-              {item.startIcon}
-            </span>
-          ) : keepsStartSlot ? (
-            <span className={styles.checkSlot} aria-hidden="true" />
-          ) : null}
-          {item.label}
-        </BaseMenu.Item>
-      ) : (
+  const separator =
+    item.separatorBefore === true ? <BaseMenu.Separator className={styles.separator} /> : null;
+  if (isCheckItem(item)) {
+    return (
+      <>
+        {separator}
         <BaseMenu.CheckboxItem
           className={styles.item}
           data-tone={tone}
@@ -136,7 +119,34 @@ function MenuEntry({ item, keepsStartSlot }: { item: MenuItem; keepsStartSlot: b
           </span>
           {item.label}
         </BaseMenu.CheckboxItem>
-      )}
+      </>
+    );
+  }
+  let startSlot: ReactNode = null;
+  if (hasContent(item.startIcon)) {
+    startSlot = (
+      <span className={styles.startIcon} aria-hidden="true">
+        {item.startIcon}
+      </span>
+    );
+  } else if (keepsStartSlot) {
+    startSlot = <span className={styles.checkSlot} aria-hidden="true" />;
+  }
+  return (
+    <>
+      {separator}
+      <BaseMenu.Item
+        className={styles.item}
+        data-tone={tone}
+        disabled={item.disabled}
+        onClick={item.onSelect}
+        // Typeahead reads the item's text otherwise, and the slot's (an avatar's
+        // initials) comes first.
+        label={item.label}
+      >
+        {startSlot}
+        {item.label}
+      </BaseMenu.Item>
     </>
   );
 }
