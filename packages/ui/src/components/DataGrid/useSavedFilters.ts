@@ -100,6 +100,8 @@ export function useSavedFilters({
   const [appliedId, setAppliedId] = useState<string | null>(null);
   // The query an apply is putting in place: its change keeps the mark, any other clears it.
   const applyingQueryRef = useRef<DataGridQuery | null>(null);
+  // Counts query changes, so a save marks its filter only if the query is still the one it holds.
+  const queryChangesRef = useRef(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const enabled = gridSettings.canSave && queryEnabled;
   const { savedFilters } = gridSettings.settings;
@@ -114,10 +116,11 @@ export function useSavedFilters({
       layout,
       isDefault: useAsDefault,
     };
+    const queryChangesBefore = queryChangesRef.current;
     const saved = await gridSettings.update((stored) => withSavedFilter(stored, savedFilter), {
       success: labels.filterSaved(name),
     });
-    if (saved) {
+    if (saved && queryChangesRef.current === queryChangesBefore) {
       applyingQueryRef.current = null;
       setAppliedId(savedFilter.id);
     }
@@ -183,6 +186,7 @@ export function useSavedFilters({
       setAppliedId(savedFilter.id);
     },
     noteQueryChange: (nextQuery) => {
+      queryChangesRef.current += 1;
       const applyingQuery = applyingQueryRef.current;
       applyingQueryRef.current = null;
       if (applyingQuery === null || !isSameQuery(applyingQuery, nextQuery)) setAppliedId(null);

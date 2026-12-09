@@ -377,6 +377,37 @@ describe('saving a filter', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('a query change while the save is out leaves the new filter unmarked', async () => {
+    const user = userEvent.setup();
+    let finishSave: (() => void) | undefined;
+    const storage: DataGridStorage = {
+      load: vi.fn(() => Promise.resolve(null)),
+      save: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      ),
+    };
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Fresh');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The grid no longer shows the saved query once the user sorts.
+    await user.click(screen.getByRole('columnheader', { name: 'Name' }));
+    await act(async () => {
+      finishSave?.();
+    });
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    expect(within(popover).getByRole('button', { name: 'Fresh' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
   it('a failed save keeps the dialog open with the name and announces the failure', async () => {
     const user = userEvent.setup();
     const onSettingsError = vi.fn();
