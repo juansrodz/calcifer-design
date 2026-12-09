@@ -112,6 +112,8 @@ describe('Menu', () => {
         items={[
           { id: 'reload', label: 'Reload manifest' },
           { id: 'open', label: 'Open standalone' },
+          { id: 'pin', label: 'Pin', startIcon: <svg data-testid="pin-icon" /> },
+          { id: 'archive', label: 'Archive', disabled: true },
           { id: 'remove', label: 'Remove from registry', separatorBefore: true },
         ]}
       />,
@@ -120,7 +122,7 @@ describe('Menu', () => {
     // React's generated ids count up across the file's renders, so they are pinned to one value.
     const markup = popup.innerHTML.replace(/id="base-ui-[^"]*"/g, 'id="item"');
     expect(markup).toMatchInlineSnapshot(
-      `"<div role="menuitem" id="item" tabindex="-1" class="item">Reload manifest</div><div role="menuitem" id="item" tabindex="-1" class="item">Open standalone</div><div data-orientation="horizontal" role="separator" aria-orientation="horizontal" class="separator"></div><div role="menuitem" id="item" tabindex="-1" class="item">Remove from registry</div>"`,
+      `"<div role="menuitem" id="item" tabindex="-1" class="item">Reload manifest</div><div role="menuitem" id="item" tabindex="-1" class="item">Open standalone</div><div role="menuitem" id="item" tabindex="-1" class="item"><span class="startIcon" aria-hidden="true"><svg data-testid="pin-icon"></svg></span>Pin</div><div data-disabled="" role="menuitem" aria-disabled="true" id="item" tabindex="-1" class="item">Archive</div><div data-orientation="horizontal" role="separator" aria-orientation="horizontal" class="separator"></div><div role="menuitem" id="item" tabindex="-1" class="item">Remove from registry</div>"`,
     );
   });
 
@@ -239,6 +241,41 @@ describe('Menu', () => {
     expect(compact.firstElementChild?.querySelector('svg')).not.toBeNull();
     expect(striped.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     expect(striped.firstElementChild?.querySelector('svg')).toBeNull();
+  });
+
+  it('with a checked item anywhere, every item keeps the start slot so labels line up', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">View</Button>}
+        defaultOpen
+        items={[
+          { id: 'save', label: 'Save view' },
+          { id: 'pin', label: 'Pin', startIcon: <svg data-testid="pin-icon" /> },
+          {
+            id: 'display',
+            label: 'Display',
+            items: [
+              { id: 'compact', label: 'Compact rows', checked: false },
+              { id: 'reset', label: 'Reset layout', disabled: true },
+            ],
+          },
+        ]}
+      />,
+    );
+    const save = await screen.findByRole('menuitem', { name: 'Save view' });
+    const compact = screen.getByRole('menuitemcheckbox', { name: 'Compact rows' });
+    const reset = screen.getByRole('menuitem', { name: 'Reset layout' });
+    const pin = screen.getByRole('menuitem', { name: 'Pin' });
+    const slotClass = compact.firstElementChild?.className;
+    for (const item of [save, reset]) {
+      expect(item.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+      expect(item.firstElementChild?.className).toBe(slotClass);
+      expect(item.firstElementChild).toBeEmptyDOMElement();
+    }
+    // A start icon keeps its own slot, in the same place.
+    expect(pin.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(within(pin).getByTestId('pin-icon')).toBeInTheDocument();
+    expect(pin.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
   });
 
   it('a group is labelled by its label and holds its items', async () => {

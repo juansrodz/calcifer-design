@@ -40,8 +40,9 @@ export interface MenuItem {
   /**
    * Makes the item a checkbox (`role="menuitemcheckbox"`), ticked while `true`. The menu keeps no
    * state: pass the current value and change it in `onSelect`; choosing the item closes the menu.
-   * The tick takes the start slot, left empty at the same width while `false` so labels line up,
-   * and `startIcon` is not drawn on such an item.
+   * The tick takes the start slot, left empty at the same width while `false`, and `startIcon` is
+   * not drawn on such an item. With any checked item in the menu, every item keeps the start slot,
+   * so labels line up.
    */
   checked?: boolean;
 }
@@ -85,7 +86,18 @@ function isGroup(entry: MenuItem | MenuGroup): entry is MenuGroup {
   return 'items' in entry;
 }
 
-function MenuEntry({ item }: { item: MenuItem }) {
+function isCheckItem(item: MenuItem): boolean {
+  return item.checked !== undefined;
+}
+
+/** Any checkbox item, groups included: then every item keeps the start slot. */
+function hasCheckItem(entries: Array<MenuItem | MenuGroup>): boolean {
+  return entries.some((entry) =>
+    isGroup(entry) ? entry.items.some(isCheckItem) : isCheckItem(entry),
+  );
+}
+
+function MenuEntry({ item, keepsStartSlot }: { item: MenuItem; keepsStartSlot: boolean }) {
   const tone = item.tone === 'danger' ? 'danger' : undefined;
   return (
     <>
@@ -104,6 +116,8 @@ function MenuEntry({ item }: { item: MenuItem }) {
             <span className={styles.startIcon} aria-hidden="true">
               {item.startIcon}
             </span>
+          ) : keepsStartSlot ? (
+            <span className={styles.checkSlot} aria-hidden="true" />
           ) : null}
           {item.label}
         </BaseMenu.Item>
@@ -139,6 +153,7 @@ export function Menu({
   onOpenChange,
 }: MenuProps) {
   const container = usePortalContainer();
+  const keepsStartSlot = hasCheckItem(items);
   return (
     <BaseMenu.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal={modal}>
       <BaseMenu.Trigger render={trigger} />
@@ -159,12 +174,12 @@ export function Menu({
                       {entry.label}
                     </BaseMenu.GroupLabel>
                     {entry.items.map((item) => (
-                      <MenuEntry key={item.id} item={item} />
+                      <MenuEntry key={item.id} item={item} keepsStartSlot={keepsStartSlot} />
                     ))}
                   </BaseMenu.Group>
                 </Fragment>
               ) : (
-                <MenuEntry key={entry.id} item={entry} />
+                <MenuEntry key={entry.id} item={entry} keepsStartSlot={keepsStartSlot} />
               ),
             )}
           </BaseMenu.Popup>

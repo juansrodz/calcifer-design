@@ -55,8 +55,8 @@
   height: 1rem;
 }
 
-/* The tick's slot on a checkbox item: as wide as the tick, so an unticked item's label lines up with
-   a ticked one's. The tick takes the item's text colour. */
+/* The tick's slot on a checkbox item, and an empty one on every other item of a menu that has one:
+   as wide as the tick, so labels line up. The tick takes the item's text colour. */
 .checkSlot {
   display: inline-flex;
   flex: none;
