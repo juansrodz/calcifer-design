@@ -19,10 +19,9 @@ import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
 import { columnHasText, dataGridCsv, downloadCsv } from './csv';
 import styles from './DataGrid.module.css';
-import { GridCardHeader, type GridCardHeaderProps } from './GridCardHeader';
+import { GridCardHeader } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
-import { disabledAppItemIdsOf, moreMenuEntriesOf } from './GridMoreMenu';
 import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
 import {
   GridErrorRow,
@@ -43,6 +42,7 @@ import type {
 import { useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridSettings, type GridSettings } from './useGridSettings';
 import { useGridHighlight } from './useGridHighlight';
+import { useGridMoreMenu } from './useGridMoreMenu';
 import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
 import { useGridQuery } from './useGridQuery';
@@ -285,22 +285,18 @@ export function DataGrid<Row extends RowData>({
   // The user's density, or saved settings', over the `density` prop; `null` follows the prop.
   const [chosenDensity, setChosenDensity] = useState<DataGridDensity | null>(null);
   const shownDensity = chosenDensity ?? density;
-  // The app items their `disabled` functions disabled, asked as the more menu opens.
-  const [disabledMenuItemIds, setDisabledMenuItemIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  // The more menu's Compact rows sets it.
-  const setUserDensity = (nextDensity: DataGridDensity | null) => {
+  const shownLayout = savedLayoutOf(columnLayout.layout, shownDensity);
+  const chooseDensity = (nextDensity: DataGridDensity) => {
     setChosenDensity(nextDensity);
     noteUserLayoutChange();
   };
-  // Annotated for the layout handler above, which calls it before this line has run.
+  // Typed explicitly: the layout handler above refers to it before it is declared.
   const gridSettings: GridSettings = useGridSettings({
     gridId,
     storage,
     columns,
     defaultDensity: density,
-    layout: savedLayoutOf(columnLayout.layout, shownDensity),
+    layout: shownLayout,
     canApplyDefaultFilter: initialQuery === undefined && queryEnabled,
     userChangedQueryRef,
     userChangedLayoutRef,
@@ -321,12 +317,12 @@ export function DataGrid<Row extends RowData>({
       setChosenDensity(null);
     },
   });
-  // Annotated because the handlers above refer to it; they run later, once it exists.
+  // Typed explicitly: the handlers above refer to it before it is declared.
   const savedFilters: SavedFilters = useSavedFilters({
     gridSettings,
     queryEnabled,
     query: gridQuery.query,
-    layout: savedLayoutOf(columnLayout.layout, shownDensity),
+    layout: shownLayout,
     labels: resolvedLabels,
   });
 
@@ -745,6 +741,7 @@ export function DataGrid<Row extends RowData>({
       rows: chosenRows.map((row) => row.original),
       rowIds: chosenRows.map((row) => row.id),
       query: gridQuery.query,
+      // A copy of its own, so an app that changes it changes nothing in the grid.
       layout: savedLayoutOf(columnLayout.layout, shownDensity),
       refresh: () => onRefresh?.(),
     };
@@ -752,6 +749,7 @@ export function DataGrid<Row extends RowData>({
   // In server mode the app exports, so without its handler there is nothing to offer.
   const exportEnabled = enableExport && (!serverMode || onExport !== undefined);
   const hasMoreMenu = storage !== undefined || exportEnabled || (moreMenuItems?.length ?? 0) > 0;
+  const leafColumnDefs = leafColumns.map((column) => column.columnDef as DataGridColumnDef<Row>);
   /** Client mode downloads the selected rows, else the matching rows; server mode asks the app. */
   const exportRows = () => {
     const { selectedIds } = selection;
@@ -769,58 +767,42 @@ export function DataGrid<Row extends RowData>({
       `${gridId}.csv`,
       dataGridCsv(
         exportedRows.map((row) => row.original),
-        leafColumns.map((column) => column.columnDef as DataGridColumnDef<Row>),
+        leafColumnDefs,
       ),
     );
   };
-  let moreMenu: GridCardHeaderProps['moreMenu'];
-  if (hasMoreMenu) {
-    const atDefaults = isSameSavedLayout(
-      savedLayoutOf(columnLayout.layout, shownDensity),
-      defaultSavedLayoutOf(columns, density),
-    );
-    // The grid's own items, in the order they show.
-    const gridItems: MenuItem[] = [
-      ...(savedFilters.menuItem ? [savedFilters.menuItem] : []),
-      {
-        id: 'compact-rows',
-        label: resolvedLabels.compactRows,
-        checked: shownDensity === 'compact',
-        onSelect: () => setUserDensity(shownDensity === 'compact' ? 'comfortable' : 'compact'),
-      },
-      {
-        id: 'reset-layout',
-        label: resolvedLabels.resetLayout,
-        disabled: atDefaults,
-        onSelect: gridSettings.resetLayout,
-      },
-      ...(exportEnabled
-        ? [
-            {
-              id: 'export',
-              label: resolvedLabels.export,
-              // With no column that has text there is nothing to put in a file.
-              disabled: !leafColumns.some((column) =>
-                columnHasText(column.columnDef as DataGridColumnDef<Row>),
-              ),
-              onSelect: exportRows,
-            },
-          ]
-        : []),
-    ];
-    moreMenu = {
-      label: resolvedLabels.more,
-      items: moreMenuEntriesOf({
-        gridItems,
-        appItems: moreMenuItems ?? [],
-        disabledIds: disabledMenuItemIds,
-        takeSnapshot: snapshotOf,
-      }),
-      onOpenChange: (open) => {
-        if (open) setDisabledMenuItemIds(disabledAppItemIdsOf(moreMenuItems ?? [], snapshotOf()));
-      },
-    };
+  const gridMenuItems: MenuItem[] = [];
+  if (savedFilters.menuItem) gridMenuItems.push(savedFilters.menuItem);
+  gridMenuItems.push(
+    {
+      id: 'compact-rows',
+      label: resolvedLabels.compactRows,
+      checked: shownDensity === 'compact',
+      onSelect: () => chooseDensity(shownDensity === 'compact' ? 'comfortable' : 'compact'),
+    },
+    {
+      id: 'reset-layout',
+      label: resolvedLabels.resetLayout,
+      disabled: isSameSavedLayout(shownLayout, defaultSavedLayoutOf(columns, density)),
+      onSelect: gridSettings.resetLayout,
+    },
+  );
+  if (exportEnabled) {
+    gridMenuItems.push({
+      id: 'export',
+      label: resolvedLabels.export,
+      // With no column that has text there is nothing to put in a file.
+      disabled: !leafColumnDefs.some(columnHasText),
+      onSelect: exportRows,
+    });
   }
+  const moreMenu = useGridMoreMenu({
+    enabled: hasMoreMenu,
+    label: resolvedLabels.more,
+    gridItems: gridMenuItems,
+    appItems: moreMenuItems ?? [],
+    takeSnapshot: snapshotOf,
+  });
   let rowCountText = resolvedLabels.rowCount(rows.length);
   if (serverMode && totalRowCount !== undefined) {
     rowCountText = resolvedLabels.loadedRowCount(rows.length, totalRowCount);
