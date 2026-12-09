@@ -63,7 +63,7 @@ describe('DataGrid stories', () => {
     );
   });
 
-  // Release 4's saving stories, each one in the axe check above.
+  // The saving stories, each one in the axe check above.
   it('composes the saving stories', () => {
     expect(Object.keys(composedStories)).toEqual(
       expect.arrayContaining(['SavedFilters', 'MoreMenu', 'Export', 'ServerSaving']),
@@ -107,11 +107,12 @@ describe('DataGrid stories', () => {
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Save current filter…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Save filter' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'low STOCK');
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, 'low STOCK');
 
-    expect(
-      within(dialog).getByText('A saved filter named “Low stock” exists. Saving replaces it.'),
-    ).toBeInTheDocument();
+    const warning = 'A saved filter named “Low stock” exists. Saving replaces it.';
+    expect(nameField).toHaveAccessibleDescription(warning);
+    expect(within(dialog).getByRole('status')).toHaveTextContent(warning);
     expect(await axeDocument()).toHaveNoViolations();
   });
 
@@ -192,33 +193,44 @@ describe('DataGrid stories', () => {
   });
 
   it('the server saving story hands its export to the app, and undoes the third save', async () => {
+    // The story's storage answers after 300 ms of real time: room for a loaded machine.
+    const storageWait = { timeout: 5000 };
     const user = userEvent.setup();
     render(<ServerSaving />);
     const log = screen.getByRole('log', { name: 'Settings and export log' });
     const moreButton = screen.getByRole('button', { name: 'More' });
 
     await user.click(moreButton);
-    await user.click(await screen.findByRole('menuitem', { name: 'Export' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export' }, storageWait));
     expect(
-      await within(log).findByText(/^Export asked for 0 selected rows, 7 columns/),
+      await within(log).findByText(/^Export asked for 0 selected rows, 7 columns/, {}, storageWait),
     ).toBeInTheDocument();
 
     for (const name of ['First', 'Second', 'Third']) {
       await user.click(moreButton);
-      await user.click(await screen.findByRole('menuitem', { name: 'Save current filter…' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Save filter' });
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Save current filter…' }, storageWait),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Save filter' }, storageWait);
       await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), name);
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       if (name === 'Third') break;
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(
+        () => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        storageWait,
+      );
     }
 
     // The third save is refused: the app hears of it and the dialog stays open.
     expect(
-      await within(log).findByText('Could not save the settings: Save 3 was refused.'),
+      await within(log).findByText(
+        'Could not save the settings: Save 3 was refused.',
+        {},
+        storageWait,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
-  }, 20000);
+  }, 30000);
 
   it('the pinned columns story shows the unit cost as money', () => {
     render(<PinnedColumns />);

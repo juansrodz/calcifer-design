@@ -428,6 +428,46 @@ describe('saving a filter', () => {
   });
 });
 
+describe('by keyboard alone', () => {
+  it('reaches More through the toolbar, opens Save current filter, and Escape returns to More', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock()]));
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(moreButton()).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const menu = await screen.findByRole('menu');
+    await waitFor(() =>
+      expect(within(menu).getByRole('menuitem', { name: 'Save current filter…' })).toHaveFocus(),
+    );
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Save filter' });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus(),
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(moreButton()).toHaveFocus();
+    expect(storage.save).not.toHaveBeenCalled();
+
+    // Again, saving with Enter: focus comes back to More too.
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menu');
+    await user.keyboard('{Enter}');
+    const reopened = await screen.findByRole('dialog', { name: 'Save filter' });
+    await waitFor(() =>
+      expect(within(reopened).getByRole('textbox', { name: 'Name' })).toHaveFocus(),
+    );
+    await user.keyboard('Mine{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(moreButton()).toHaveFocus());
+    expect(storage.save).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the saved-filters popover', () => {
   it('applying a saved filter sets its query and layout and marks it', async () => {
     const user = userEvent.setup();
