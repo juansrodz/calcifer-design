@@ -1,5 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
+import { CheckIcon } from '../../icons/CheckIcon';
 import { hasContent } from '../../utils/hasContent';
 import { usePortalContainer } from '../ThemeScope/PortalContainerContext';
 import popupStyles from '../../styles/popup.module.css';
@@ -31,6 +32,30 @@ export interface MenuItem {
   disabled?: boolean;
   /** Draws a hairline above this item, separating the group below from the one above. */
   separatorBefore?: boolean;
+  /**
+   * `'danger'` marks an item that destroys something: its text is danger-coloured and its highlight
+   * danger-tinted. Absent or `'neutral'`, the item is as it is without the prop.
+   */
+  tone?: 'neutral' | 'danger';
+  /**
+   * Makes the item a checkbox (`role="menuitemcheckbox"`), ticked while `true`. The menu keeps no
+   * state: pass the current value and change it in `onSelect`; choosing the item closes the menu.
+   * The tick takes the start slot, left empty at the same width while `false` so labels line up,
+   * and `startIcon` is not drawn on such an item.
+   */
+  checked?: boolean;
+}
+
+/**
+ * Items under a small label, as one labelled group. A group that follows other entries has a
+ * hairline above it.
+ */
+export interface MenuGroup {
+  /** Stable across renders; used as the React key. */
+  id: string;
+  /** The group's visible heading, and its accessible name. */
+  label: string;
+  items: MenuItem[];
 }
 
 export interface MenuProps {
@@ -39,7 +64,7 @@ export interface MenuProps {
    * that produces a native `<button>`, and the popup takes its accessible name from it.
    */
   trigger: ReactElement;
-  items: MenuItem[];
+  items: Array<MenuItem | MenuGroup>;
   side?: PopupSide;
   align?: PopupAlign;
   /** Gap between the trigger and the popup, in pixels. */
@@ -54,6 +79,52 @@ export interface MenuProps {
   defaultOpen?: boolean;
   /** Base UI calls this as `(open, eventDetails)`; the second argument is passed through. */
   onOpenChange?: (open: boolean, eventDetails: unknown) => void;
+}
+
+function isGroup(entry: MenuItem | MenuGroup): entry is MenuGroup {
+  return 'items' in entry;
+}
+
+function MenuEntry({ item }: { item: MenuItem }) {
+  const tone = item.tone === 'danger' ? 'danger' : undefined;
+  return (
+    <>
+      {item.separatorBefore === true ? <BaseMenu.Separator className={styles.separator} /> : null}
+      {item.checked === undefined ? (
+        <BaseMenu.Item
+          className={styles.item}
+          data-tone={tone}
+          disabled={item.disabled}
+          onClick={item.onSelect}
+          // Typeahead reads the item's text otherwise, and the slot's (an avatar's
+          // initials) comes first.
+          label={item.label}
+        >
+          {hasContent(item.startIcon) ? (
+            <span className={styles.startIcon} aria-hidden="true">
+              {item.startIcon}
+            </span>
+          ) : null}
+          {item.label}
+        </BaseMenu.Item>
+      ) : (
+        <BaseMenu.CheckboxItem
+          className={styles.item}
+          data-tone={tone}
+          checked={item.checked}
+          closeOnClick
+          disabled={item.disabled}
+          onClick={item.onSelect}
+          label={item.label}
+        >
+          <span className={styles.checkSlot} aria-hidden="true">
+            {item.checked ? <CheckIcon /> : null}
+          </span>
+          {item.label}
+        </BaseMenu.CheckboxItem>
+      )}
+    </>
+  );
 }
 
 export function Menu({
@@ -79,28 +150,23 @@ export function Menu({
           sideOffset={sideOffset}
         >
           <BaseMenu.Popup className={popupStyles.surface} data-popup="menu">
-            {items.map((item) => (
-              <Fragment key={item.id}>
-                {item.separatorBefore === true ? (
-                  <BaseMenu.Separator className={styles.separator} />
-                ) : null}
-                <BaseMenu.Item
-                  className={styles.item}
-                  disabled={item.disabled}
-                  onClick={item.onSelect}
-                  // Typeahead reads the item's text otherwise, and the slot's (an avatar's
-                  // initials) comes first.
-                  label={item.label}
-                >
-                  {hasContent(item.startIcon) ? (
-                    <span className={styles.startIcon} aria-hidden="true">
-                      {item.startIcon}
-                    </span>
-                  ) : null}
-                  {item.label}
-                </BaseMenu.Item>
-              </Fragment>
-            ))}
+            {items.map((entry, index) =>
+              isGroup(entry) ? (
+                <Fragment key={entry.id}>
+                  {index > 0 ? <BaseMenu.Separator className={styles.separator} /> : null}
+                  <BaseMenu.Group>
+                    <BaseMenu.GroupLabel className={styles.groupLabel}>
+                      {entry.label}
+                    </BaseMenu.GroupLabel>
+                    {entry.items.map((item) => (
+                      <MenuEntry key={item.id} item={item} />
+                    ))}
+                  </BaseMenu.Group>
+                </Fragment>
+              ) : (
+                <MenuEntry key={entry.id} item={entry} />
+              ),
+            )}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

@@ -47,7 +47,7 @@ export type { PopoverProps, PopupSide, PopupAlign } from './components/Popover/P
 export { Dialog } from './components/Dialog/Dialog';
 export type { DialogProps, DialogVariant, SheetSide } from './components/Dialog/Dialog';
 export { Menu } from './components/Menu/Menu';
-export type { MenuProps, MenuItem } from './components/Menu/Menu';
+export type { MenuProps, MenuItem, MenuGroup } from './components/Menu/Menu';
 export { Tooltip } from './components/Tooltip/Tooltip';
 export type { TooltipProps } from './components/Tooltip/Tooltip';
 export { TooltipProvider, TOOLTIP_DELAY } from './components/Tooltip/TooltipProvider';

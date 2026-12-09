@@ -1,5 +1,5 @@
 import { composeStories } from '@storybook/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
@@ -7,7 +7,8 @@ import { Button } from '../Button/Button';
 import { Menu } from './Menu';
 import * as stories from './Menu.stories';
 
-const { Default, AlignedToTheStart, OpenOnLoad, WithStartIcons } = composeStories(stories);
+const { Default, AlignedToTheStart, OpenOnLoad, WithStartIcons, GroupsAndTones } =
+  composeStories(stories);
 
 describe('Menu', () => {
   it.each([
@@ -103,6 +104,26 @@ describe('Menu', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(1);
   });
 
+  it('renders a plain menu exactly as before', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[
+          { id: 'reload', label: 'Reload manifest' },
+          { id: 'open', label: 'Open standalone' },
+          { id: 'remove', label: 'Remove from registry', separatorBefore: true },
+        ]}
+      />,
+    );
+    const popup = await screen.findByRole('menu');
+    // React's generated ids count up across the file's renders, so they are pinned to one value.
+    const markup = popup.innerHTML.replace(/id="base-ui-[^"]*"/g, 'id="item"');
+    expect(markup).toMatchInlineSnapshot(
+      `"<div role="menuitem" id="item" tabindex="-1" class="item">Reload manifest</div><div role="menuitem" id="item" tabindex="-1" class="item">Open standalone</div><div data-orientation="horizontal" role="separator" aria-orientation="horizontal" class="separator"></div><div role="menuitem" id="item" tabindex="-1" class="item">Remove from registry</div>"`,
+    );
+  });
+
   it('marks the popup so the shared skin can style it', async () => {
     render(<OpenOnLoad />);
     expect(await screen.findByRole('menu')).toHaveAttribute('data-popup', 'menu');
@@ -151,5 +172,141 @@ describe('Menu', () => {
     // The first item's text content starts with "S", its icon's; the label says "Christian".
     await userEvent.keyboard('s');
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Sebastian' })).toHaveFocus());
+  });
+
+  it('a danger item carries data-tone="danger" and a neutral one carries no tone', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[
+          { id: 'reload', label: 'Reload manifest' },
+          { id: 'open', label: 'Open standalone', tone: 'neutral' },
+          { id: 'remove', label: 'Remove from registry', tone: 'danger' },
+        ]}
+      />,
+    );
+    const remove = await screen.findByRole('menuitem', { name: 'Remove from registry' });
+    expect(remove).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByRole('menuitem', { name: 'Reload manifest' })).not.toHaveAttribute(
+      'data-tone',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Open standalone' })).not.toHaveAttribute(
+      'data-tone',
+    );
+  });
+
+  it('a checked item is a menuitemcheckbox that reports its state', async () => {
+    const onSelect = vi.fn();
+    render(
+      <Menu
+        trigger={<Button variant="secondary">View</Button>}
+        items={[
+          { id: 'compact', label: 'Compact rows', checked: true, onSelect },
+          { id: 'striped', label: 'Striped rows', checked: false },
+          { id: 'plain', label: 'Reset' },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'View' }));
+    const compact = await screen.findByRole('menuitemcheckbox', { name: 'Compact rows' });
+    expect(compact).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Striped rows' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    // An item without `checked` stays a plain menuitem.
+    expect(screen.getByRole('menuitem', { name: 'Reset' })).toBeInTheDocument();
+    await userEvent.click(compact);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+  });
+
+  it('draws the tick in the start slot while checked and an empty slot of its own while not', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">View</Button>}
+        defaultOpen
+        items={[
+          { id: 'compact', label: 'Compact rows', checked: true },
+          { id: 'striped', label: 'Striped rows', checked: false },
+        ]}
+      />,
+    );
+    const compact = await screen.findByRole('menuitemcheckbox', { name: 'Compact rows' });
+    const striped = screen.getByRole('menuitemcheckbox', { name: 'Striped rows' });
+    expect(compact.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(compact.firstElementChild?.querySelector('svg')).not.toBeNull();
+    expect(striped.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(striped.firstElementChild?.querySelector('svg')).toBeNull();
+  });
+
+  it('a group is labelled by its label and holds its items', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[
+          { id: 'reload', label: 'Reload manifest' },
+          {
+            id: 'danger-zone',
+            label: 'Danger zone',
+            items: [
+              { id: 'remove', label: 'Remove from registry', tone: 'danger' },
+              { id: 'wipe', label: 'Wipe cache' },
+            ],
+          },
+        ]}
+      />,
+    );
+    const group = await screen.findByRole('group', { name: 'Danger zone' });
+    const names = within(group)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual(['Remove from registry', 'Wipe cache']);
+    expect(within(group).getByText('Danger zone')).not.toHaveAttribute('tabindex');
+    expect(within(group).queryByRole('menuitem', { name: 'Reload manifest' })).toBeNull();
+  });
+
+  it('puts a separator before a group that follows other entries and not before a first group', async () => {
+    const dangerZone = {
+      id: 'danger-zone',
+      label: 'Danger zone',
+      items: [{ id: 'remove', label: 'Remove from registry' }],
+    };
+    const { unmount } = render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[{ id: 'reload', label: 'Reload manifest' }, dangerZone]}
+      />,
+    );
+    const laterGroup = await screen.findByRole('group', { name: 'Danger zone' });
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+    expect(laterGroup.previousElementSibling).toHaveAttribute('role', 'separator');
+    unmount();
+
+    render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[dangerZone, { id: 'reload', label: 'Reload manifest' }]}
+      />,
+    );
+    const firstGroup = await screen.findByRole('group', { name: 'Danger zone' });
+    expect(screen.queryAllByRole('separator')).toHaveLength(0);
+    expect(firstGroup.previousElementSibling).toBeNull();
+  });
+
+  it('has no axe violations open with a group, a danger item and a checked item', async () => {
+    render(<GroupsAndTones />);
+    // Waits for the popup, so the positioner has settled before axe looks.
+    await screen.findByRole('group', { name: 'Danger zone' });
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Compact rows' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Clear saved filters' })).toHaveAttribute(
+      'data-tone',
+      'danger',
+    );
+    expect(await axeDocument()).toHaveNoViolations();
   });
 });

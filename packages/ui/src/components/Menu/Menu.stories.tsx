@@ -128,6 +128,33 @@ export const WithStartIcons: Story = {
 };
 
 /**
+ * A checkbox item ("Compact rows", ticked, with an unticked one beside it so the labels line up),
+ * a labelled group, and a danger item inside it. The group follows the other entries, so a hairline
+ * sits above it. The danger item's text and highlight take the danger colours; under forced colours
+ * it is filled with the system colours like any other item.
+ */
+export const GroupsAndTones: Story = {
+  args: {
+    defaultOpen: true,
+    trigger: <Button variant="secondary">View options</Button>,
+    items: [
+      { id: 'compact', label: 'Compact rows', checked: true, onSelect: fn() },
+      { id: 'striped', label: 'Striped rows', checked: false, onSelect: fn() },
+      { id: 'reset', label: 'Reset layout', onSelect: fn() },
+      {
+        id: 'danger-zone',
+        label: 'Danger zone',
+        items: [
+          { id: 'clear', label: 'Clear saved filters', onSelect: fn(), tone: 'danger' },
+          { id: 'wipe', label: 'Delete all views', onSelect: fn(), tone: 'danger', disabled: true },
+        ],
+      },
+    ],
+  },
+  parameters: openMenuA11y,
+};
+
+/**
  * Moves Base UI's highlight to an item by focusing it, then takes the focus away, as a pointer
  * leaves an item after the menu was opened with a press: the highlight stays, with no focus ring.
  */
