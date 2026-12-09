@@ -188,7 +188,7 @@ export function DataGrid<Row extends RowData>({
     onUserChange: () => {
       userChangedQueryRef.current = true;
     },
-    // Called from event handlers and layout effects only, after everything below exists.
+    // Called from handlers, layout effects and the settings load, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
       savedFilters.noteQueryChange(nextQuery);
       // Rows that move under the selection would make it hard to see what it covers.
@@ -321,7 +321,7 @@ export function DataGrid<Row extends RowData>({
       setChosenDensity(null);
     },
   });
-  // Annotated for the handlers above, which mark and unmark the applied filter before this runs.
+  // Annotated because the handlers above refer to it; they run later, once it exists.
   const savedFilters: SavedFilters = useSavedFilters({
     gridSettings,
     queryEnabled,

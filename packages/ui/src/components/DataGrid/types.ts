@@ -276,10 +276,11 @@ export interface DataGridProps<Row extends RowData> {
   onExpandedRowIdsChange?: (rowIds: string[]) => void;
   /**
    * Keeps the user's settings for this grid, by `gridId`: the column layout and density, saved as
-   * they change them, and their saved filters. The grid loads them once, on mount, and applies the
-   * layout and the default saved filter unless the user has already changed them. Use
-   * `createBrowserGridStorage()`, or an adapter for the app's own backend. It and `gridId` are read
-   * once, on mount: remount the grid with a `key` to change them.
+   * they change them, and their saved filters. The grid loads them on mount, and applies the layout
+   * and the default saved filter once, unless the user has already changed them. A controlled
+   * `query` that starts with a value is replaced by the default saved filter on load, unless
+   * `initialQuery` is passed too. Use `createBrowserGridStorage()`, or an adapter for the app's own
+   * backend. It and `gridId` are read once, on mount: remount the grid with a `key` to change them.
    */
   storage?: DataGridStorage;
   /**

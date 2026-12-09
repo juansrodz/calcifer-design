@@ -722,7 +722,7 @@ export const Export: Story = {
     docs: {
       description: {
         story:
-          "Export in the more menu downloads `inventory-export-story.csv`: the selected rows, else every row that matches the filters and search, with the visible columns in the order they show. A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet does not run it, which makes a negative number such as -5 the text '-5. A column whose values are not text, numbers or booleans needs a `textValue`, or it exports empty.",
+          "Export in the more menu downloads `inventory-export-story.csv`: the selected rows, else every row (in a grid with filters or search, every row that matches them), in the order shown, with the visible columns in the order they show. Select a few rows or hide a column to see the file change. A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet does not run it, which makes a negative number such as -5 the text '-5. A column whose values are not text, numbers or booleans needs a `textValue`, or it exports empty.",
       },
     },
   },
