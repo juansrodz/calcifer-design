@@ -17,7 +17,7 @@ import type { MenuItem } from '../Menu/Menu';
 import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
-import { dataGridCsv, downloadCsv } from './csv';
+import { columnHasText, dataGridCsv, downloadCsv } from './csv';
 import styles from './DataGrid.module.css';
 import { GridCardHeader, type GridCardHeaderProps } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
@@ -783,7 +783,17 @@ export function DataGrid<Row extends RowData>({
         onSelect: gridSettings.resetLayout,
       },
       ...(exportEnabled
-        ? [{ id: 'export', label: resolvedLabels.export, onSelect: exportRows }]
+        ? [
+            {
+              id: 'export',
+              label: resolvedLabels.export,
+              // With no column that has text there is nothing to put in a file.
+              disabled: !leafColumns.some((column) =>
+                columnHasText(column.columnDef as DataGridColumnDef<Row>),
+              ),
+              onSelect: exportRows,
+            },
+          ]
         : []),
     ];
     moreMenu = {

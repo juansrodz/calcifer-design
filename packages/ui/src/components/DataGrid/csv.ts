@@ -2,14 +2,19 @@ import type { RowData } from '@tanstack/react-table';
 import { textValueOf, type DataGridColumnDef } from './columns';
 import { columnNameOf } from './query';
 
-const byteOrderMark = '﻿';
+const byteOrderMark = '\uFEFF';
 const lineEnd = '\r\n';
-// A spreadsheet reads a cell that starts with one of these as a formula.
-const formulaStart = /^[=+\-@\t\r]/;
+/** How long the file's URL lives after the click that starts its download. */
+const revokeDelayMs = 1000;
+// A spreadsheet reads a cell as a formula when one of these starts it, with or without spaces
+// before it; a tab or a carriage return is guarded where it stands.
+const formulaStart = /^(?:[\s\p{Zs}\uFEFF]*[=+\-@]|[\t\r])/u;
 const needsQuotes = /[",\r\n]/;
 
 /** A column with an accessor or a `textValue` has text; a display column without either has none. */
-function hasText<Row extends RowData>(column: DataGridColumnDef<Row, unknown>): boolean {
+export function columnHasText<Row extends RowData>(
+  column: DataGridColumnDef<Row, unknown>,
+): boolean {
   if (column.textValue) return true;
   if ('accessorFn' in column && typeof column.accessorFn === 'function') return true;
   return 'accessorKey' in column && typeof column.accessorKey === 'string';
@@ -29,7 +34,7 @@ export function dataGridCsv<Row extends RowData>(
   rows: readonly Row[],
   columns: readonly DataGridColumnDef<Row, unknown>[],
 ): string {
-  const exportedColumns = columns.filter(hasText);
+  const exportedColumns = columns.filter(columnHasText);
   if (exportedColumns.length === 0) return byteOrderMark;
   const header = exportedColumns.map((column) => csvCell(columnNameOf(column))).join(',');
   const lines = rows.map((row) =>
@@ -48,5 +53,6 @@ export function downloadCsv(fileName: string, text: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Some browsers start the download after the click returns, and need the URL until then.
+  setTimeout(() => URL.revokeObjectURL(url), revokeDelayMs);
 }

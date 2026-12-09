@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
+import { createDataGridColumnHelper } from './columns';
 import { DataGrid } from './DataGrid';
 import { filterableInventoryColumns, makeInventoryRows, type InventoryRow } from './fixtures';
 import type {
@@ -512,6 +513,17 @@ describe('Export', () => {
   const exportGrid = (overrides: Partial<GridProps> = {}) =>
     gridElement({ gridId: 'inventory', enableExport: true, ...overrides });
 
+  /** Chooses Export and lets the link's URL be revoked, so no timer outlives the stubs. */
+  async function chooseExport() {
+    const item = await findMenuItem('Export');
+    vi.useFakeTimers();
+    fireEvent.click(item);
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
+    vi.useRealTimers();
+  }
+
   it('shows the more button with Export after Reset layout and before the app items', async () => {
     render(exportGrid({ moreMenuItems: [appItem()] }));
     const menu = await openMenu();
@@ -534,6 +546,53 @@ describe('Export', () => {
       'Download CSV',
     ]);
     expect(liveRegions()).toHaveLength(2);
+  });
+
+  it('disables Export while every column is hidden', async () => {
+    const user = userEvent.setup();
+    render(
+      exportGrid({
+        initialColumnLayout: {
+          hidden: ['sku', 'name', 'category', 'location', 'quantity', 'status', 'updated'],
+        },
+      }),
+    );
+    const menu = await openMenu(user);
+    const exportItem = within(menu).getByRole('menuitem', { name: 'Export' });
+    expect(exportItem).toHaveAttribute('aria-disabled', 'true');
+    await user.click(exportItem);
+    expect(downloadStubs.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('disables Export while the visible columns have no text, and enables it with one that has', async () => {
+    const user = userEvent.setup();
+    const columnHelper = createDataGridColumnHelper<InventoryRow>();
+    const actionsColumns = columnHelper.columns([
+      columnHelper.display({ id: 'actions', header: 'Actions', cell: () => 'Open' }),
+    ]);
+    const { rerender } = render(exportGrid({ columns: actionsColumns }));
+    let menu = await openMenu(user);
+    expect(within(menu).getByRole('menuitem', { name: 'Export' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+    const summaryColumns = columnHelper.columns([
+      ...actionsColumns,
+      columnHelper.display({
+        id: 'summary',
+        header: 'Summary',
+        cell: () => 'Row',
+        textValue: (row) => row.name,
+      }),
+    ]);
+    rerender(exportGrid({ columns: summaryColumns }));
+    menu = await openMenu(user);
+    expect(within(menu).getByRole('menuitem', { name: 'Export' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('has no Export item without enableExport', async () => {
@@ -560,8 +619,8 @@ describe('Export', () => {
         defaultSelectedRowIds: ['item-3', 'item-15'],
       }),
     );
-    await choose('Export');
-    const { downloads, createObjectURL, revokeObjectURL } = downloadStubs;
+    await chooseExport();
+    const { downloads, createObjectURL } = downloadStubs;
     expect(downloads).toHaveLength(1);
     expect(downloads[0]?.fileName).toBe('inventory.csv');
     expect(downloads[0]?.blob.type).toContain('text/csv');
@@ -585,11 +644,32 @@ describe('Export', () => {
       ['SKU', 'Name', 'Category', 'Location', 'Quantity', 'Status', 'Updated'],
       ...expected,
     ]);
-    // The link was in the document when it was clicked, and is gone, with its URL, after.
+    // The link was in the document when it was clicked, and is gone after.
     expect(downloads[0]?.attached).toBe(true);
     expect(document.querySelector('a[download]')).toBeNull();
     expect(createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('revokes the file URL a second after the click, not before', async () => {
+    render(exportGrid());
+    const item = await findMenuItem('Export');
+    vi.useFakeTimers();
+    fireEvent.click(item);
+    const { downloads, click, revokeObjectURL } = downloadStubs;
+    expect(downloads).toHaveLength(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith(downloads[0]?.url);
+    const [clickOrder] = click.mock.invocationCallOrder;
+    const [revokeOrder] = revokeObjectURL.mock.invocationCallOrder;
+    expect(revokeOrder).toBeGreaterThan(clickOrder as number);
   });
 
   it('downloads every matching row in the order shown when none is selected', async () => {
@@ -602,7 +682,7 @@ describe('Export', () => {
         highlightedRowId: 'item-7',
       }),
     );
-    await choose('Export');
+    await chooseExport();
     const [header, ...body] = csvRowsOf(await textOf(downloadStubs.downloads[0]));
     expect(header).toHaveLength(7);
     expect(body.map((line) => line[0])).toEqual([
@@ -617,7 +697,7 @@ describe('Export', () => {
 
   it('downloads all the rows of an unfiltered grid, header first', async () => {
     render(exportGrid());
-    await choose('Export');
+    await chooseExport();
     const lines = csvRowsOf(await textOf(downloadStubs.downloads[0]));
     expect(lines).toHaveLength(21);
     expect(lines[1]?.[0]).toBe('SKU-1000');
@@ -631,7 +711,7 @@ describe('Export', () => {
         defaultSelectedRowIds: ['item-2'],
       }),
     );
-    await choose('Export');
+    await chooseExport();
     const [header, row] = csvRowsOf(await textOf(downloadStubs.downloads[0]));
     expect(header).toEqual(['Name', 'SKU', 'Category', 'Quantity', 'Status', 'Updated']);
     expect(row?.slice(0, 2)).toEqual(['Washer 8 mm', 'SKU-1001']);
@@ -672,7 +752,7 @@ describe('Export', () => {
   it('client mode ignores onExport', async () => {
     const onExport = vi.fn();
     render(exportGrid({ onExport }));
-    await choose('Export');
+    await chooseExport();
     expect(onExport).not.toHaveBeenCalled();
     expect(downloadStubs.downloads).toHaveLength(1);
   });

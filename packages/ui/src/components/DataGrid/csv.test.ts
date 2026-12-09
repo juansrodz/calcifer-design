@@ -40,7 +40,7 @@ const awkwardRow: CellRow = {
   empty: '',
 };
 
-const byteOrderMark = '﻿';
+const byteOrderMark = '\uFEFF';
 const cellHeader = 'Comma,Quote,Lines,Formula,Plus,Minus,At,Tab,Empty';
 
 describe('dataGridCsv', () => {
@@ -57,6 +57,19 @@ describe('dataGridCsv', () => {
   it('defuses a leading carriage return and then quotes the cell', () => {
     const text = dataGridCsv([{ ...awkwardRow, comma: '\rx', quote: 'plain' }], cellColumns);
     expect(text).toContain('\r\n"\'\rx",plain,');
+  });
+
+  it('defuses a formula that has spaces before it, whatever kind of space', () => {
+    const columns = columnHelper.columns([columnHelper.accessor('comma', { header: 'Cell' })]);
+    const cellOf = (value: string) => dataGridCsv([{ ...awkwardRow, comma: value }], columns);
+    const line = (value: string) => byteOrderMark + 'Cell\r\n' + value + '\r\n';
+    expect(cellOf('  =1+1')).toBe(line("'  =1+1"));
+    expect(cellOf(' =1')).toBe(line("' =1"));
+    expect(cellOf('\u00A0-1')).toBe(line("'\u00A0-1"));
+    expect(cellOf('\u3000@x')).toBe(line("'\u3000@x"));
+    expect(cellOf('\uFEFF+1')).toBe(line("'\uFEFF+1"));
+    expect(cellOf(' plain')).toBe(line(' plain'));
+    expect(cellOf('a =1')).toBe(line('a =1'));
   });
 
   it('writes numbers and booleans as text and a value with no text as an empty field', () => {
