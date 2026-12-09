@@ -42,6 +42,8 @@ export interface UseGridSettingsOptions<Row extends RowData> {
   onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
   /** Shows a layout and its density, reporting it as a layout change. */
   applyLayout: (layout: DataGridSavedLayout) => void;
+  /** A saved filter's query is about to be put in place: the default on load, or the user's pick. */
+  onSavedFilterApplied?: (savedFilter: DataGridSavedFilter) => void;
   /** Puts a query in place, reporting it as a query change. */
   applyQuery: (query: DataGridQuery) => void;
   /** Puts the column layout back to its defaults and the density back to `defaultDensity`. */
@@ -213,7 +215,10 @@ export function useGridSettings<Row extends RowData>(
       layoutRef.current = layoutToApply;
       applyLayout(layoutToApply);
     }
-    if (appliesFilter) applyQuery(defaultFilter.query);
+    if (appliesFilter) {
+      optionsRef.current.onSavedFilterApplied?.(defaultFilter);
+      applyQuery(defaultFilter.query);
+    }
     savedLayoutRef.current = loaded.layout ?? fallbackLayoutRef.current;
     setSettings(loaded);
     changeStatus('ready');
@@ -299,9 +304,10 @@ export function useGridSettings<Row extends RowData>(
       announce(labels.layoutReset);
     },
     applySavedFilter: (savedFilter) => {
-      const { applyLayout, applyQuery } = optionsRef.current;
+      const { applyLayout, applyQuery, onSavedFilterApplied } = optionsRef.current;
       layoutRef.current = savedFilter.layout;
       applyLayout(savedFilter.layout);
+      onSavedFilterApplied?.(savedFilter);
       applyQuery(savedFilter.query);
       // The layout shown is the user's layout now, saved as their own changes are.
       scheduleLayoutSave();

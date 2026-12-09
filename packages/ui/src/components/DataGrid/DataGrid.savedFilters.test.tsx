@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
@@ -7,6 +8,7 @@ import { DataGrid } from './DataGrid';
 import { filterableInventoryColumns, makeInventoryRows, type InventoryRow } from './fixtures';
 import { emptyDataGridQuery } from './query';
 import type {
+  DataGridQuery,
   DataGridSavedFilter,
   DataGridSavedLayout,
   DataGridSettings,
@@ -224,6 +226,27 @@ describe('saving a filter', () => {
     ]);
   });
 
+  it('re-saving the default under its name keeps it the default', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(
+      settingsWith([lowStock({ isDefault: true }), outOfStock()]),
+    );
+    render(gridElement({ storage, initialQuery: { filters: { status: 'in stock' } } }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Low stock');
+    // The box stays unticked: the replaced entry keeps its default.
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      saves[0]?.savedFilters.map((savedFilter) => [savedFilter.id, savedFilter.isDefault]),
+    ).toEqual([
+      ['low-stock', true],
+      ['out-of-stock', false],
+    ]);
+    expect(saves[0]?.savedFilters[0]?.query.filters).toEqual({ status: 'in stock' });
+  });
+
   it('an empty name shows the error and keeps the dialog open', async () => {
     const user = userEvent.setup();
     const { storage } = createStorage();
@@ -362,6 +385,56 @@ describe('the saved-filters popover', () => {
     expect(within(reopened).getByRole('button', { name: 'Out of stock' })).not.toHaveAttribute(
       'aria-current',
     );
+  });
+
+  it('the default filter applied on load is marked applied', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock({ isDefault: true }), outOfStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    expect(new Set(statusCells())).toEqual(new Set(['low']));
+    const popover = await openSavedFilters(user);
+    expect(within(popover).getByRole('button', { name: 'Low stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(within(popover).getByRole('button', { name: 'Out of stock' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('an app change to a controlled query unmarks the applied filter', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    function ControlledGrid({ appQuery }: { appQuery?: DataGridQuery }) {
+      const [query, setQuery] = useState<DataGridQuery>(emptyDataGridQuery);
+      return gridElement({ storage, query: appQuery ?? query, onQueryChange: setQuery });
+    }
+    const { rerender } = render(<ControlledGrid />);
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Low stock' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+    // The app's echo of the apply keeps the mark.
+    expect(new Set(statusCells())).toEqual(new Set(['low']));
+    const marked = await openSavedFilters(user);
+    expect(within(marked).getByRole('button', { name: 'Low stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+
+    rerender(<ControlledGrid appQuery={{ ...emptyDataGridQuery, filters: { status: 'out' } }} />);
+    expect(new Set(statusCells())).toEqual(new Set(['out']));
+    const reopened = await openSavedFilters(user);
+    for (const name of ['Low stock', 'Out of stock']) {
+      expect(within(reopened).getByRole('button', { name })).not.toHaveAttribute('aria-current');
+    }
   });
 
   it('changing a filter unmarks it', async () => {

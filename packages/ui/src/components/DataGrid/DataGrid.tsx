@@ -184,10 +184,10 @@ export function DataGrid<Row extends RowData>({
     onQueryChange,
     onUserChange: () => {
       userChangedQueryRef.current = true;
-      savedFilters.unmark();
     },
     // Called from event handlers and layout effects only, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
+      savedFilters.noteQueryChange(nextQuery);
       // Rows that move under the selection would make it hard to see what it covers.
       selection.clear();
       // A sort reorders the rows but finds no others, so only the search and the filters say how
@@ -310,6 +310,7 @@ export function DataGrid<Row extends RowData>({
       );
       columnLayout.replaceLayout(savedLayout);
     },
+    onSavedFilterApplied: (savedFilter) => savedFilters.markApplied(savedFilter),
     applyQuery: gridQuery.replaceQuery,
     clearLayout: () => {
       userChangedLayoutRef.current = true;
@@ -317,7 +318,7 @@ export function DataGrid<Row extends RowData>({
       setChosenDensity(null);
     },
   });
-  // Annotated for the query handler above, which unmarks the applied filter before this line runs.
+  // Annotated for the handlers above, which mark and unmark the applied filter before this runs.
   const savedFilters: SavedFilters = useSavedFilters({
     gridSettings,
     queryEnabled,

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MenuItem } from '../Menu/Menu';
 import type { GridCardHeaderProps } from './GridCardHeader';
 import type { GridSavedFiltersProps } from './GridSavedFilters';
 import type { DataGridLabels } from './labels';
+import { isSameQuery } from './query';
 import type {
   DataGridQuery,
   DataGridSavedFilter,
@@ -27,8 +28,10 @@ export interface SavedFilters {
   /** The toolbar's saved-filters popover, once a filter is saved. */
   popover: GridSavedFiltersProps | undefined;
   dialog: GridCardHeaderProps['saveFilterDialog'];
-  /** The user changed the query: no saved filter is the one applied any more. */
-  unmark: () => void;
+  /** A saved filter is about to be applied, by the user or as the default on load. */
+  markApplied: (savedFilter: DataGridSavedFilter) => void;
+  /** The shown query changed: unless that is the apply itself, no filter is applied any more. */
+  noteQueryChange: (query: DataGridQuery) => void;
 }
 
 function isSameName(first: string, second: string): boolean {
@@ -43,7 +46,10 @@ function newSavedFilterId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Adds the filter, or replaces the one with its name in place, keeping that one's id. */
+/**
+ * Adds the filter, or replaces the one with its name in place, keeping that one's id and, unless
+ * the new one is the default, its default flag.
+ */
 function withSavedFilter(
   settings: DataGridSettings,
   savedFilter: DataGridSavedFilter,
@@ -58,7 +64,9 @@ function withSavedFilter(
     replacedIndex === -1
       ? [...others, savedFilter]
       : others.map((entry, index) =>
-          index === replacedIndex ? { ...savedFilter, id: entry.id } : entry,
+          index === replacedIndex
+            ? { ...savedFilter, id: entry.id, isDefault: savedFilter.isDefault || entry.isDefault }
+            : entry,
         );
   return { ...settings, savedFilters };
 }
@@ -90,6 +98,8 @@ export function useSavedFilters({
   labels,
 }: UseSavedFiltersOptions): SavedFilters {
   const [appliedId, setAppliedId] = useState<string | null>(null);
+  // The query an apply is putting in place: its change keeps the mark, any other clears it.
+  const applyingQueryRef = useRef<DataGridQuery | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const enabled = gridSettings.canSave && queryEnabled;
   const { savedFilters } = gridSettings.settings;
@@ -107,7 +117,10 @@ export function useSavedFilters({
     const saved = await gridSettings.update((stored) => withSavedFilter(stored, savedFilter), {
       success: labels.filterSaved(name),
     });
-    if (saved) setAppliedId(savedFilter.id);
+    if (saved) {
+      applyingQueryRef.current = null;
+      setAppliedId(savedFilter.id);
+    }
     return saved;
   };
 
@@ -123,7 +136,6 @@ export function useSavedFilters({
           onApply: (id) => {
             const savedFilter = findFilter(id);
             if (savedFilter === undefined) return;
-            setAppliedId(id);
             gridSettings.applySavedFilter(savedFilter);
             gridSettings.announce(labels.filterApplied(savedFilter.name));
           },
@@ -166,6 +178,14 @@ export function useSavedFilters({
           labels,
         }
       : undefined,
-    unmark: () => setAppliedId(null),
+    markApplied: (savedFilter) => {
+      applyingQueryRef.current = savedFilter.query;
+      setAppliedId(savedFilter.id);
+    },
+    noteQueryChange: (nextQuery) => {
+      const applyingQuery = applyingQueryRef.current;
+      applyingQueryRef.current = null;
+      if (applyingQuery === null || !isSameQuery(applyingQuery, nextQuery)) setAppliedId(null);
+    },
   };
 }
