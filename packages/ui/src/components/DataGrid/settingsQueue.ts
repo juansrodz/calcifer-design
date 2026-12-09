@@ -20,6 +20,8 @@ export interface SettingsQueue {
    * send, in order, so a change made just before is not lost.
    */
   dispose: () => void;
+  /** Resolves once every queued save has settled, whether it worked or not. */
+  whenIdle: () => Promise<void>;
 }
 
 /**
@@ -32,11 +34,17 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
   const queued: SettingsUpdater[] = [];
   let isSending = false;
   let isDisposed = false;
+  let idleWaiters: (() => void)[] = [];
 
   const shown = () => queued.reduce((settings, updater) => updater(settings), confirmed);
 
   const sendNext = () => {
     const updater = queued[0];
+    if (updater === undefined && !isSending) {
+      const waiters = idleWaiters;
+      idleWaiters = [];
+      for (const resolveIdle of waiters) resolveIdle();
+    }
     if (updater === undefined || isSending) return;
     isSending = true;
     let sent: DataGridSettings;
@@ -77,5 +85,11 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
     dispose: () => {
       isDisposed = true;
     },
+    whenIdle: () =>
+      queued.length === 0
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            idleWaiters.push(resolve);
+          }),
   };
 }

@@ -218,4 +218,27 @@ describe('createSettingsQueue', () => {
     expect(queue.enqueue(addFilter('late'))).toEqual(emptyDataGridSettings);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('whenIdle resolves at once with nothing queued', async () => {
+    const { queue } = createFixture();
+    const idle = vi.fn();
+    void queue.whenIdle().then(idle);
+    await settle();
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
+
+  it('whenIdle resolves once every queued save has settled, failed ones included', async () => {
+    const { queue, saves } = createFixture();
+    queue.enqueue(addFilter('first'));
+    queue.enqueue(addFilter('second'));
+    queue.dispose();
+    const idle = vi.fn();
+    void queue.whenIdle().then(idle);
+    saves[0]?.reject(new Error('Storage is full'));
+    await settle();
+    expect(idle).not.toHaveBeenCalled();
+    saves[1]?.resolve();
+    await settle();
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
 });

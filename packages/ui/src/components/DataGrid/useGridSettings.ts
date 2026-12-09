@@ -91,7 +91,7 @@ interface SaveWaiter {
 }
 
 /**
- * The user's settings for one grid: loaded once on mount, applied unless the user got there first,
+ * The user's settings for one grid: loaded on mount, applied once unless the user got there first,
  * and saved one change at a time. Settings the grid could not read are never saved over.
  */
 export function useGridSettings<Row extends RowData>(
@@ -117,6 +117,10 @@ export function useGridSettings<Row extends RowData>(
   const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A layout save came due while the load was pending.
   const layoutSaveDueRef = useRef(false);
+  // Set by the first load that is read; a later one (the effect run again) applies nothing.
+  const firstLoadAppliedRef = useRef(false);
+  // The saves the effect's last run left sending; reading storage again waits for them.
+  const earlierSavesRef = useRef<Promise<void> | null>(null);
 
   const changeStatus = (nextStatus: GridSettings['status']) => {
     statusRef.current = nextStatus;
@@ -207,11 +211,16 @@ export function useGridSettings<Row extends RowData>(
       return;
     }
     queueRef.current?.start(loaded);
+    const isFirstLoad = !firstLoadAppliedRef.current;
+    firstLoadAppliedRef.current = true;
     const defaultFilter = loaded.savedFilters.find((savedFilter) => savedFilter.isDefault);
     const appliesFilter =
-      defaultFilter !== undefined && canApplyDefaultFilter && !userChangedQueryRef.current;
+      isFirstLoad &&
+      defaultFilter !== undefined &&
+      canApplyDefaultFilter &&
+      !userChangedQueryRef.current;
     const layoutToApply = (appliesFilter ? defaultFilter.layout : null) ?? loaded.layout;
-    if (layoutToApply !== null && !userChangedLayoutRef.current) {
+    if (isFirstLoad && layoutToApply !== null && !userChangedLayoutRef.current) {
       layoutRef.current = layoutToApply;
       applyLayout(layoutToApply);
     }
@@ -238,7 +247,7 @@ export function useGridSettings<Row extends RowData>(
 
   useEffect(() => {
     const { gridId: mountedGridId, storage: mountedStorage } = mount;
-    if (mountedStorage === undefined) return;
+    if (mountedStorage === undefined || statusRef.current === 'failed') return;
     let active = true;
     const queue = createSettingsQueue({
       send: (sent) => mountedStorage.save(mountedGridId, sent),
@@ -247,9 +256,12 @@ export function useGridSettings<Row extends RowData>(
     queueRef.current = queue;
     // It reads refs only, so the one of this render does at unmount what the newest would.
     const { takeLayoutChange: takeLayoutChangeOnUnmount } = handlersRef.current;
+    const read = () => mountedStorage.load(mountedGridId);
+    const earlierSaves = earlierSavesRef.current;
     let loading: Promise<DataGridSettings | null>;
     try {
-      loading = mountedStorage.load(mountedGridId);
+      // Run again (a hidden grid shown again): read what the earlier run's saves wrote.
+      loading = earlierSaves === null ? read() : earlierSaves.then(read);
     } catch (error) {
       loading = Promise.reject(error);
     }
@@ -267,11 +279,22 @@ export function useGridSettings<Row extends RowData>(
       if (layoutTimerRef.current !== null) {
         clearTimeout(layoutTimerRef.current);
         layoutTimerRef.current = null;
-        const updater = statusRef.current === 'ready' ? takeLayoutChangeOnUnmount() : null;
-        if (updater !== null) queue.enqueue(updater);
+        if (statusRef.current === 'ready') {
+          const updater = takeLayoutChangeOnUnmount();
+          if (updater !== null) queue.enqueue(updater);
+        } else {
+          // Sent by the next run's load, if there is one.
+          layoutSaveDueRef.current = true;
+        }
       }
       queue.dispose();
       queueRef.current = null;
+      earlierSavesRef.current = queue.whenIdle();
+      // Until storage is read again, nothing is saved: the next run's queue starts from that read.
+      if (statusRef.current === 'ready') {
+        statusRef.current = 'loading';
+        setStatus('loading');
+      }
     };
   }, [mount, handlersRef]);
 

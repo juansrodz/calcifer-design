@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { Activity, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
@@ -586,6 +586,147 @@ describe('the saved-filters popover', () => {
     );
     expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
     expect(moreButton()).toHaveFocus();
+  });
+});
+
+describe('when the grid is hidden and shown again', () => {
+  /** Storage whose loads wait for the test; saves resolve unless one is held. */
+  function createSlowStorage(stored: DataGridSettings) {
+    const loads: ((settings: DataGridSettings | null) => void)[] = [];
+    const saves: DataGridSettings[] = [];
+    const heldSaves: (() => void)[] = [];
+    let holdSaves = false;
+    const storage: DataGridStorage = {
+      load: vi.fn(
+        () =>
+          new Promise<DataGridSettings | null>((resolve) => {
+            loads.push(resolve);
+          }),
+      ),
+      save: vi.fn((_gridId: string, settings: DataGridSettings) => {
+        if (!holdSaves) {
+          saves.push(settings);
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          heldSaves.push(() => {
+            saves.push(settings);
+            resolve();
+          });
+        });
+      }),
+    };
+    return {
+      storage,
+      saves,
+      answerLoad: async (index: number) => {
+        await act(async () => {
+          loads[index]?.(stored);
+        });
+        await settleLoad();
+      },
+      holdNextSaves: () => {
+        holdSaves = true;
+      },
+      releaseSaves: async () => {
+        holdSaves = false;
+        await act(async () => {
+          for (const release of heldSaves.splice(0)) release();
+        });
+        await settleLoad();
+      },
+    };
+  }
+
+  function hostElement(storage: DataGridStorage, visible: boolean) {
+    return <Activity mode={visible ? 'visible' : 'hidden'}>{gridElement({ storage })}</Activity>;
+  }
+
+  it('saves nothing until storage is read again, and keeps the filter the user applied', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([lowStock({ isDefault: true, layout: savedLayout() }), outOfStock()]);
+    const { storage, saves, answerLoad } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    await answerLoad(0);
+    expect(new Set(statusCells())).toEqual(new Set(['low']));
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Out of stock' }));
+    expect(new Set(statusCells())).toEqual(new Set(['out']));
+
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    expect(storage.load).toHaveBeenCalledTimes(2);
+    // Nothing can be saved over storage the grid has not read again.
+    expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
+    expect(storage.save).not.toHaveBeenCalled();
+
+    await answerLoad(1);
+    // The user's filter stays: the default is applied on the first load only.
+    expect(new Set(statusCells())).toEqual(new Set(['out']));
+    const reopened = await openSavedFilters(user);
+    expect(within(reopened).getByRole('button', { name: 'Out of stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await user.click(
+      within(reopened).getByRole('button', { name: 'Use Out of stock as my default' }),
+    );
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(
+      saves[0]?.savedFilters.map((savedFilter) => [savedFilter.id, savedFilter.isDefault]),
+    ).toEqual([
+      ['low-stock', false],
+      ['out-of-stock', true],
+    ]);
+  });
+
+  it('reads storage again only once a save sent before hiding has landed', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([lowStock({ layout: savedLayout() }), outOfStock()]);
+    const { storage, answerLoad, holdNextSaves, releaseSaves } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    await answerLoad(0);
+    holdNextSaves();
+    const popover = await openSavedFilters(user);
+    await user.click(
+      within(popover).getByRole('button', { name: 'Use Out of stock as my default' }),
+    );
+    expect(storage.save).toHaveBeenCalledTimes(1);
+
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    expect(storage.load).toHaveBeenCalledTimes(1);
+    await releaseSaves();
+    expect(storage.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a layout change waiting to save when hidden is saved once storage is read', async () => {
+    const user = userEvent.setup();
+    const { storage, saves, answerLoad } = createSlowStorage(settingsWith([outOfStock()]));
+    const { rerender } = render(hostElement(storage, true));
+    await user.click(moreButton());
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Compact rows' }));
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    await answerLoad(1);
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.layout?.density).toBe('compact');
+    expect(saves[0]?.savedFilters.map((savedFilter) => savedFilter.id)).toEqual(['out-of-stock']);
+  });
+
+  it('a first load still pending when hidden applies the default once read', async () => {
+    const stored = settingsWith([lowStock({ isDefault: true, layout: savedLayout() })]);
+    const { storage, answerLoad } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    await answerLoad(1);
+    expect(new Set(statusCells())).toEqual(new Set(['low']));
   });
 });
 
