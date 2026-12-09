@@ -499,3 +499,22 @@ failure`.
       save dialog with the duplicate-name warning; a real CSV download opened and read back; forced
       colours on the danger item and the applied filter's marker. Screenshots in the SDD workspace.
 - [ ] **Step 6:** Commit `chore(ui): DataGrid release 4 exports, stories and changeset`.
+
+## Errata — what the build changed from the plan
+
+1. `normaliseGridSettings` takes a third argument, the grid's default density (Task 2's Interfaces were the contract).
+2. Each task added only the types it used to `types.ts`; Task 7 exports them all, plus `BrowserGridStorageOptions`.
+3. The save queue's `dispose()` stops its callbacks but lets queued and in-flight saves finish, so a change saved on unmount still reaches storage behind a save already on its way.
+4. The browser adapter says in its docs to put the signed-in user's id in `keyPrefix` (or pass `sessionStorage`) on shared devices; the API is unchanged (a security review asked for user scoping).
+5. A layout save carries only its own change (`rebaseSavedLayout`); a column order change replays as moves, so a failed move rolls back alone even with a later move pending.
+6. A failed save settles its promise and announces the failure before any app callback runs; an app callback that throws is rethrown from a timer.
+7. On load, the default filter's layout is skipped once the user has changed the layout, and a layout change waiting on its timer is not sent if the grid unmounts before the load answers (Review Focus 1 and 2 govern the order in Decisions → Loading).
+8. The more menu asks the app's `disabled` functions once per opening, not on every render; one that throws disables its item and is rethrown from a timer.
+9. CSV: the formula guard looks past leading whitespace (Unicode spaces and U+FEFF included); the file URL is revoked a second after the click; Export is disabled, in both modes, when no visible column has text. A leading `-` makes a negative number text (`'-5`), as the Export decision says.
+10. Saved filters: re-saving a filter under the default's name keeps it the default; the default applied on load is marked applied; any query change other than the apply unmarks, the app's controlled `query` and sort-only changes included; the mark is set only if the query did not change while the save was out.
+11. A menu with any checked item keeps the start slot on every item so labels line up (the plan's empty slot on the checked item alone misaligned a lone "Compact rows"); the pressed default star is filled. A new `StarIcon` draws it.
+12. The save dialog moves focus to the name field after an empty Save and announces the error and the "replaces it" warning in its own polite live region.
+13. Effects that re-run (`<Activity>` hide and show, Fast Refresh) set the status back to loading, wait for earlier saves, read storage again and apply nothing a second time.
+14. Logic lives in the hooks `useGridSettings`, `useSavedFilters` and `useGridMoreMenu`; `DataGrid.tsx` is 987 lines. Stories use a `createFlakyGridStorage` fixture for the failing server store.
+
+Open at the end of the build, for the maintainer: a save in flight across an `<Activity>` hide leaves the settings hook's save waiters one behind (a hung Save button, announcements one save late); two hide/show cycles inside one save's latency read storage early; a failed save while the save dialog is open is announced in the grid's region, which the modal dialog may hide; and the "Selected rows" group label hangs left of the slotted item labels in menus with a checked item.
