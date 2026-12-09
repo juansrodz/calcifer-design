@@ -1,6 +1,6 @@
 import { createDataGridColumnHelper } from './columns';
 import { columnIdOf, createQueryMatcher } from './query';
-import type { DataGridQuery } from './types';
+import type { DataGridQuery, DataGridSettings, DataGridStorage } from './types';
 
 export type InventoryStatus = 'in stock' | 'low' | 'out';
 
@@ -210,4 +210,36 @@ export function createMockInventoryServer({
   }
 
   return { fetchPage };
+}
+
+export interface FlakyGridStorageOptions {
+  /** Every nth save, counting from 1, rejects and keeps nothing. */
+  failEvery: number;
+  /** How long each load and save takes. Defaults to none. */
+  delayMs?: number;
+}
+
+/**
+ * A stand-in for an app's back end that keeps one grid's settings in memory, to show a save that
+ * is undone and announced. It starts with nothing stored.
+ */
+export function createFlakyGridStorage({
+  failEvery,
+  delayMs = 0,
+}: FlakyGridStorageOptions): DataGridStorage {
+  let stored: DataGridSettings | null = null;
+  let saveCount = 0;
+  const pause = () => new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+  return {
+    load: async () => {
+      await pause();
+      return stored;
+    },
+    save: async (_gridId, settings) => {
+      await pause();
+      saveCount += 1;
+      if (saveCount % failEvery === 0) throw new Error(`Save ${saveCount} was refused`);
+      stored = settings;
+    },
+  };
 }

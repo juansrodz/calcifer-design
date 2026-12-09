@@ -132,6 +132,7 @@ export type {
   DataGridFilterOption,
 } from './components/DataGrid/columns';
 export { dataGridSearchPattern } from './components/DataGrid/query';
+export { createBrowserGridStorage } from './components/DataGrid/browserGridStorage';
 export type {
   DataGridProps,
   DataGridQuery,
@@ -140,6 +141,13 @@ export type {
   DataGridMode,
   DataGridRowEvent,
   DataGridColumnLayout,
+  DataGridStorage,
+  DataGridSettings,
+  DataGridSavedFilter,
+  DataGridSavedLayout,
+  DataGridSnapshot,
+  DataGridMenuItem,
+  DataGridExportRequest,
 } from './components/DataGrid/types';
 export type { DataGridLabels } from './components/DataGrid/labels';
 export { ThemeScope } from './components/ThemeScope/ThemeScope';

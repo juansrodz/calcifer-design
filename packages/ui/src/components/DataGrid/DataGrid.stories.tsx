@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { Button } from '../Button/Button';
 import { Segmented } from '../Segmented/Segmented';
+import { createBrowserGridStorage } from './browserGridStorage';
 import { createDataGridColumnHelper, type DataGridColumnDef } from './columns';
 import { DataGrid } from './DataGrid';
 import {
+  createFlakyGridStorage,
   createMockInventoryServer,
   filterableInventoryColumns,
   inventoryColumns,
@@ -16,8 +18,15 @@ import {
   type FileRow,
   type InventoryRow,
 } from './fixtures';
-import { emptyDataGridQuery } from './query';
-import type { DataGridQuery } from './types';
+import { columnIdOf, emptyDataGridQuery } from './query';
+import type {
+  DataGridMenuItem,
+  DataGridProps,
+  DataGridQuery,
+  DataGridSavedFilter,
+  DataGridSettings,
+  DataGridSnapshot,
+} from './types';
 
 const meta = {
   title: 'Data/DataGrid',
@@ -519,6 +528,219 @@ export const ResultAnnouncement: Story = {
   },
 };
 
+interface StoryLogLine {
+  id: number;
+  text: string;
+}
+
+/** Lines an app has logged, newest first, so a story can show what its callbacks heard. */
+function useStoryLog(limit = 4) {
+  const [lines, setLines] = useState<StoryLogLine[]>([]);
+  const nextIdRef = useRef(0);
+  const log = (text: string) => {
+    nextIdRef.current += 1;
+    const line = { id: nextIdRef.current, text };
+    setLines((current) => [line, ...current].slice(0, limit));
+  };
+  return { lines, log };
+}
+
+function StoryLog({ label, lines }: { label: string; lines: StoryLogLine[] }) {
+  return (
+    <div
+      role="log"
+      aria-label={label}
+      style={{ display: 'grid', gap: 'var(--space-1)', color: 'var(--color-text-muted)' }}
+    >
+      {lines.length === 0 ? (
+        <p style={{ margin: 0 }}>Nothing yet.</p>
+      ) : (
+        lines.map((line) => (
+          <p key={line.id} style={{ margin: 0 }}>
+            {line.text}
+          </p>
+        ))
+      )}
+    </div>
+  );
+}
+
+const savedFiltersPrefix = 'storybook-data-grid:';
+const savedFiltersGridId = 'inventory-saved-filters-story';
+const filterableColumnIds = filterableInventoryColumns.flatMap(
+  (column) => columnIdOf(column) ?? [],
+);
+
+const seededFilters: DataGridSavedFilter[] = [
+  {
+    id: 'low-stock',
+    name: 'Low stock',
+    query: {
+      ...emptyDataGridQuery,
+      filters: { status: 'low' },
+      sorting: [{ id: 'quantity', desc: false }],
+    },
+    layout: { order: filterableColumnIds, widths: {}, hidden: [], density: 'comfortable' },
+    isDefault: true,
+  },
+  {
+    id: 'packaging-boxes',
+    name: 'Packaging boxes',
+    query: { ...emptyDataGridQuery, filters: { name: 'box', category: ['Packaging'] } },
+    layout: {
+      order: filterableColumnIds,
+      widths: {},
+      hidden: ['location', 'updated'],
+      density: 'compact',
+    },
+    isDefault: false,
+  },
+];
+
+/** Puts the story's two saved filters in the browser's storage, so every visit starts from them. */
+function seedSavedFilters() {
+  const settings: DataGridSettings = { version: 1, layout: null, savedFilters: seededFilters };
+  try {
+    window.localStorage.setItem(
+      `${savedFiltersPrefix}${savedFiltersGridId}`,
+      JSON.stringify(settings),
+    );
+  } catch {
+    // Storage that refuses a write is the grid's to report; the story still draws.
+  }
+}
+
+function SavedFiltersGrid() {
+  const [storage] = useState(() => {
+    seedSavedFilters();
+    return createBrowserGridStorage({ keyPrefix: savedFiltersPrefix });
+  });
+  return (
+    <DataGrid<InventoryRow>
+      gridId={savedFiltersGridId}
+      heading="Inventory with saved filters"
+      rows={filteringRows}
+      columns={filterableInventoryColumns}
+      getRowId={(row) => row.id}
+      maxHeight="25rem"
+      enableSearch
+      enableColumnHiding
+      enableColumnResizing
+      storage={storage}
+    />
+  );
+}
+
+export const SavedFilters: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Filters saved in the browser, under a prefix of this story only. Two are saved and Low stock is the default, so the grid opens on it. The saved filters button (the bookmark) applies, defaults or deletes one; the more menu saves the current filter, switches compact rows and resets the layout. A filter keeps its query and the column layout, density included. Browser storage is not tied to a user: on a shared device put the signed-in user's id in `keyPrefix`.",
+      },
+    },
+  },
+  render: () => <SavedFiltersGrid />,
+};
+
+const needsRows = (snapshot: DataGridSnapshot<InventoryRow>) => snapshot.rows.length === 0;
+
+function MoreMenuGrid() {
+  const { lines, log } = useStoryLog();
+  const moreMenuItems: DataGridMenuItem<InventoryRow>[] = [
+    {
+      id: 'copy-skus',
+      label: 'Copy SKUs',
+      disabled: needsRows,
+      onSelect: (snapshot) =>
+        log(`Copied ${snapshot.rows.map((row) => row.sku).join(', ') || 'no SKUs'}.`),
+    },
+    {
+      id: 'reorder',
+      group: 'Selected rows',
+      label: 'Mark for reorder',
+      disabled: needsRows,
+      onSelect: (snapshot) => log(`Marked ${snapshot.rowIds.length} rows for reorder.`),
+    },
+    {
+      id: 'delete',
+      group: 'Selected rows',
+      label: 'Delete rows',
+      tone: 'danger',
+      disabled: needsRows,
+      onSelect: (snapshot) =>
+        log(`Would delete ${snapshot.rowIds.length} rows. Nothing is deleted here.`),
+    },
+  ];
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <DataGrid<InventoryRow>
+        gridId="inventory-more-menu-story"
+        heading="Inventory with a more menu"
+        rows={filteringRows}
+        columns={filterableInventoryColumns}
+        getRowId={(row) => row.id}
+        maxHeight="25rem"
+        selectionMode="multiple"
+        defaultSelectedRowIds={['item-2', 'item-3']}
+        moreMenuItems={moreMenuItems}
+      />
+      <StoryLog label="Menu log" lines={lines} />
+    </div>
+  );
+}
+
+export const MoreMenu: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The more button, last in the toolbar, opens Compact rows and Reset layout, then the app's own items: one ungrouped, and two under a Selected rows group, one of them dangerous. Each item hears of the selected rows, else the highlighted row; the items that need rows are disabled while none are selected. The log under the grid shows what each item received.",
+      },
+    },
+  },
+  render: () => <MoreMenuGrid />,
+};
+
+const exportColumnHelper = createDataGridColumnHelper<InventoryRow>();
+
+// A number below zero starts with a minus, so the export guards it like any other formula.
+const exportColumns = exportColumnHelper.columns([
+  exportColumnHelper.accessor('sku', { header: 'SKU' }),
+  exportColumnHelper.accessor('name', { header: 'Name' }),
+  exportColumnHelper.accessor('category', { header: 'Category' }),
+  exportColumnHelper.accessor('quantity', { header: 'Quantity' }),
+  exportColumnHelper.accessor((row) => row.quantity - row.reorderLevel, {
+    id: 'overReorder',
+    header: 'Over reorder level',
+  }),
+  exportColumnHelper.accessor('notes', { header: 'Notes' }),
+]);
+
+export const Export: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Export in the more menu downloads `inventory-export-story.csv`: the selected rows, else every row that matches the filters and search, with the visible columns in the order they show. A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet does not run it, which makes a negative number such as -5 the text '-5. A column whose values are not text, numbers or booleans needs a `textValue`, or it exports empty.",
+      },
+    },
+  },
+  render: () => (
+    <DataGrid<InventoryRow>
+      gridId="inventory-export-story"
+      heading="Inventory with export"
+      rows={filteringRows}
+      columns={exportColumns}
+      getRowId={(row) => row.id}
+      maxHeight="25rem"
+      selectionMode="multiple"
+      enableColumnHiding
+      enableExport
+    />
+  ),
+};
+
 const serverPageSize = 50;
 
 interface ServerModeGridProps {
@@ -528,6 +750,8 @@ interface ServerModeGridProps {
   enableSearch?: boolean;
   /** Turns on resizing, reordering and hiding together. */
   enableColumnControls?: boolean;
+  /** Further props for the grid, such as saving and export. */
+  gridProps?: Partial<DataGridProps<InventoryRow>>;
 }
 
 /** An app's side of server mode: it holds the loaded rows and answers the grid's two callbacks. */
@@ -537,6 +761,7 @@ function ServerModeGrid({
   columns = inventoryColumns,
   enableSearch,
   enableColumnControls,
+  gridProps,
 }: ServerModeGridProps) {
   const [server] = useState(() =>
     createMockInventoryServer({
@@ -607,6 +832,7 @@ function ServerModeGrid({
       loadError={loadError}
       onLoadMore={() => void loadPage(nextPageRef.current)}
       onQueryChange={handleQueryChange}
+      {...gridProps}
     />
   );
 }
@@ -661,6 +887,49 @@ export const ServerColumns: Story = {
       />
     </div>
   ),
+};
+
+function ServerSavingGrid() {
+  const { lines, log } = useStoryLog();
+  // Every third save is refused, and the grid undoes that change and says so.
+  const [storage] = useState(() => createFlakyGridStorage({ failEvery: 3, delayMs: 300 }));
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <ServerModeGrid
+        gridId="inventory-server-saving-story"
+        heading="Server inventory that saves"
+        columns={filterableInventoryColumns}
+        enableSearch
+        enableColumnControls
+        gridProps={{
+          storage,
+          enableExport: true,
+          selectionMode: 'multiple',
+          onSettingsError: (error, action) =>
+            log(
+              `Could not ${action} the settings: ${error instanceof Error ? error.message : String(error)}.`,
+            ),
+          onExport: (request) =>
+            log(
+              `Export asked for ${request.selectedRowIds.length} selected rows, ${request.columns.length} columns, query ${JSON.stringify(request.query)}.`,
+            ),
+        }}
+      />
+      <StoryLog label="Settings and export log" lines={lines} />
+    </div>
+  );
+}
+
+export const ServerSaving: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Server mode with saving and export. The grid's settings go to an in-memory back end that takes 300ms and refuses every third save: change the density, move a column or save a filter three times and the third is undone and announced. Export, which the grid cannot do without every row, calls `onExport` with the query, the selected row ids and the visible columns; the log under the grid shows both.",
+      },
+    },
+  },
+  render: () => <ServerSavingGrid />,
 };
 
 const fileColumnHelper = createDataGridColumnHelper<FileRow>();
