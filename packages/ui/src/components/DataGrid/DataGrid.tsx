@@ -21,7 +21,7 @@ import styles from './DataGrid.module.css';
 import { GridCardHeader, type GridCardHeaderProps } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
-import { moreMenuEntriesOf } from './GridMoreMenu';
+import { disabledAppItemIdsOf, moreMenuEntriesOf } from './GridMoreMenu';
 import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
 import {
   GridErrorRow,
@@ -280,8 +280,10 @@ export function DataGrid<Row extends RowData>({
   // The user's density, or saved settings', over the `density` prop; `null` follows the prop.
   const [chosenDensity, setChosenDensity] = useState<DataGridDensity | null>(null);
   const shownDensity = chosenDensity ?? density;
-  // Taken as the more menu opens, for the app items' `disabled` functions.
-  const [moreMenuSnapshot, setMoreMenuSnapshot] = useState<DataGridSnapshot<Row> | null>(null);
+  // The app items their `disabled` functions disabled, asked as the more menu opens.
+  const [disabledMenuItemIds, setDisabledMenuItemIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   // The more menu's Compact rows sets it.
   const setUserDensity = (nextDensity: DataGridDensity | null) => {
     setChosenDensity(nextDensity);
@@ -760,11 +762,11 @@ export function DataGrid<Row extends RowData>({
       items: moreMenuEntriesOf({
         gridItems,
         appItems: moreMenuItems ?? [],
-        openSnapshot: moreMenuSnapshot,
+        disabledIds: disabledMenuItemIds,
         takeSnapshot: snapshotOf,
       }),
       onOpenChange: (open) => {
-        if (open) setMoreMenuSnapshot(snapshotOf());
+        if (open) setDisabledMenuItemIds(disabledAppItemIdsOf(moreMenuItems ?? [], snapshotOf()));
       },
     };
   }

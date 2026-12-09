@@ -31,12 +31,36 @@ export function GridMoreMenu({ label, items, onOpenChange }: GridMoreMenuProps) 
   );
 }
 
+/**
+ * The ids of the app's items whose `disabled` function says so for this snapshot, asked once as the
+ * menu opens. A function that throws disables its item, and its error is thrown again on its own.
+ */
+export function disabledAppItemIdsOf<Row>(
+  appItems: readonly DataGridMenuItem<Row>[],
+  snapshot: DataGridSnapshot<Row>,
+): ReadonlySet<string> {
+  const disabledIds = new Set<string>();
+  for (const appItem of appItems) {
+    const { disabled } = appItem;
+    if (typeof disabled !== 'function') continue;
+    try {
+      if (disabled(snapshot)) disabledIds.add(appItem.id);
+    } catch (error) {
+      disabledIds.add(appItem.id);
+      setTimeout(() => {
+        throw error;
+      });
+    }
+  }
+  return disabledIds;
+}
+
 export interface MoreMenuEntriesOptions<Row> {
   /** The grid's own items, in the order they show. */
   gridItems: MenuItem[];
   appItems: readonly DataGridMenuItem<Row>[];
-  /** Taken as the menu opened, for the `disabled` functions; `null` while it is closed. */
-  openSnapshot: DataGridSnapshot<Row> | null;
+  /** The app items a `disabled` function disabled as the menu last opened. */
+  disabledIds: ReadonlySet<string>;
   /** Takes a snapshot now, for the chosen item's `onSelect`. */
   takeSnapshot: () => DataGridSnapshot<Row>;
 }
@@ -48,7 +72,7 @@ export interface MoreMenuEntriesOptions<Row> {
 export function moreMenuEntriesOf<Row>({
   gridItems,
   appItems,
-  openSnapshot,
+  disabledIds,
   takeSnapshot,
 }: MoreMenuEntriesOptions<Row>): Array<MenuItem | MenuGroup> {
   const toMenuItem = (appItem: DataGridMenuItem<Row>): MenuItem => {
@@ -58,8 +82,7 @@ export function moreMenuEntriesOf<Row>({
       id: `app:${appItem.id}`,
       label: appItem.label,
       tone: appItem.tone,
-      disabled:
-        typeof disabled === 'function' ? openSnapshot !== null && disabled(openSnapshot) : disabled,
+      disabled: typeof disabled === 'function' ? disabledIds.has(appItem.id) : disabled,
       onSelect: () => appItem.onSelect(takeSnapshot()),
     };
   };

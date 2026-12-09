@@ -218,8 +218,10 @@ describe('Reset layout', () => {
     );
   });
 
-  it('saves a null layout at once with storage', async () => {
-    const user = userEvent.setup();
+  it('saves a null layout at once with storage, cancelling the pending autosave', async () => {
+    // A clock that runs on its own, so the menus still open, and can be moved past the delay.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { storage, saves } = createRecordingStorage();
     render(gridElement({ storage }));
     await act(async () => {
@@ -229,6 +231,8 @@ describe('Reset layout', () => {
     await choose('Reset layout', user);
     await waitFor(() => expect(saves.at(-1)?.layout).toBeNull());
     expect(table()).toHaveAttribute('data-density', 'comfortable');
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(saves).toHaveLength(1);
   });
 });
 
@@ -306,6 +310,50 @@ describe('app items', () => {
       'aria-disabled',
     );
     expect(disabled).toHaveBeenLastCalledWith(expect.objectContaining({ rowIds: ['item-2'] }));
+  });
+
+  it('asks a disabled function once per opening, not on every grid render', async () => {
+    const user = userEvent.setup();
+    const disabled = vi.fn(() => false);
+    const items = [appItem({ disabled })];
+    const { rerender } = render(gridElement({ highlightedRowId: null, moreMenuItems: items }));
+    expect(disabled).not.toHaveBeenCalled();
+    await openMenu(user);
+    expect(disabled).toHaveBeenCalledTimes(1);
+    rerender(gridElement({ highlightedRowId: 'item-1', moreMenuItems: items }));
+    expect(disabled).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    rerender(gridElement({ highlightedRowId: 'item-2', moreMenuItems: items }));
+    expect(disabled).toHaveBeenCalledTimes(1);
+    await openMenu(user);
+    expect(disabled).toHaveBeenCalledTimes(2);
+    expect(disabled).toHaveBeenLastCalledWith(expect.objectContaining({ rowIds: ['item-2'] }));
+  });
+
+  it('a disabled function that throws disables its item and leaves the grid rendered', async () => {
+    const disabled = (snapshot: DataGridSnapshot<InventoryRow>) =>
+      (snapshot.rows[0] as InventoryRow).status === 'out';
+    render(
+      gridElement({
+        highlightedRowId: null,
+        moreMenuItems: [appItem({ disabled }), appItem({ id: 'print', label: 'Print' })],
+      }),
+    );
+    // Faked from the opening, so the app's error, thrown again from a timer, can be caught here.
+    vi.useFakeTimers();
+    fireEvent.click(moreButton());
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Archive' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(within(menu).getByRole('menuitem', { name: 'Print' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+    expect(table()).toBeInTheDocument();
+    // The app's error is thrown again on its own, not swallowed.
+    expect(() => vi.runOnlyPendingTimers()).toThrow(TypeError);
   });
 
   it('a boolean disabled passes through', async () => {
