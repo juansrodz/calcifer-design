@@ -357,8 +357,8 @@ describe('@calcifer-design/ui dist', () => {
     );
   });
 
-  // Release 4's storage, snapshot, menu and export types are type exports only: an app that
-  // builds its own storage adapter or menu items names them, and `MenuGroup` goes with `Menu`.
+  // The storage, snapshot, menu and export types are type exports only: an app that builds its
+  // own storage adapter or menu items names them, and `MenuGroup` goes with `Menu`.
   it('declares the DataGrid saving types and the Menu group type', async () => {
     const declarations = await readFile(path.join(distRoot, 'index.d.ts'), 'utf8');
     const gridTypeExports = declarations.match(
@@ -379,6 +379,12 @@ describe('@calcifer-design/ui dist', () => {
       /export type \{([^}]*)\} from '\.\/components\/Menu\/Menu\.js';/,
     );
     expect(menuTypeExports?.[1]?.split(',').map((name) => name.trim())).toContain('MenuGroup');
+    const storageTypeExports = declarations.match(
+      /export type \{([^}]*)\} from '\.\/components\/DataGrid\/browserGridStorage\.js';/,
+    );
+    expect(storageTypeExports?.[1]?.split(',').map((name) => name.trim())).toContain(
+      'BrowserGridStorageOptions',
+    );
   });
 
   // 0.2.0 shipped `dist/styles/base.css` with 122 bytes of the source dangling after its last

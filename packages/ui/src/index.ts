@@ -133,6 +133,7 @@ export type {
 } from './components/DataGrid/columns';
 export { dataGridSearchPattern } from './components/DataGrid/query';
 export { createBrowserGridStorage } from './components/DataGrid/browserGridStorage';
+export type { BrowserGridStorageOptions } from './components/DataGrid/browserGridStorage';
 export type {
   DataGridProps,
   DataGridQuery,
