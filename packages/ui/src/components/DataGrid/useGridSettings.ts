@@ -1,5 +1,5 @@
 import type { RowData } from '@tanstack/react-table';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DataGridColumnDef } from './columns';
 import type { DataGridLabels } from './labels';
 import {
@@ -34,10 +34,6 @@ export interface UseGridSettingsOptions<Row extends RowData> {
   layout: DataGridSavedLayout;
   /** The default saved filter may replace the query: no `initialQuery`, and not read-only. */
   canApplyDefaultFilter: boolean;
-  /** Set once the user changes the query through the grid's controls. */
-  userChangedQueryRef: RefObject<boolean>;
-  /** Set once the user changes the column layout or the density. */
-  userChangedLayoutRef: RefObject<boolean>;
   labels: Pick<DataGridLabels, 'layoutReset' | 'settingsSaveFailed'>;
   onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
   /** Shows a layout and its density, reporting it as a layout change. */
@@ -62,8 +58,10 @@ export interface GridSettings {
    * undone and announced. Resolves whether it saved; never settles after unmount.
    */
   update: (updater: SettingsUpdater, announce?: { success?: string }) => Promise<boolean>;
-  /** The user changed the layout or the density: save it once they stop changing it. */
-  scheduleLayoutSave: () => void;
+  /** The user changed the query through the grid's controls: the loaded settings leave it be. */
+  noteUserQueryChange: () => void;
+  /** The user changed the layout or the density: saved once they stop, and kept over a load. */
+  noteUserLayoutChange: () => void;
   /** Puts the layout and density back to the defaults, and saves that at once. */
   resetLayout: () => void;
   /** Shows a saved filter's query and layout, as the default filter is shown on load. */
@@ -121,6 +119,9 @@ export function useGridSettings<Row extends RowData>(
   const firstLoadAppliedRef = useRef(false);
   // The saves the effect's last run left sending; reading storage again waits for them.
   const earlierSavesRef = useRef<Promise<void> | null>(null);
+  // Changes the user made through the grid's own controls, which settings loaded late leave be.
+  const userChangedQueryRef = useRef(false);
+  const userChangedLayoutRef = useRef(false);
 
   const changeStatus = (nextStatus: GridSettings['status']) => {
     statusRef.current = nextStatus;
@@ -195,15 +196,8 @@ export function useGridSettings<Row extends RowData>(
   };
 
   const applyLoaded = (raw: DataGridSettings | null) => {
-    const {
-      columns,
-      defaultDensity,
-      canApplyDefaultFilter,
-      userChangedQueryRef,
-      userChangedLayoutRef,
-      applyLayout,
-      applyQuery,
-    } = optionsRef.current;
+    const { columns, defaultDensity, canApplyDefaultFilter, applyLayout, applyQuery } =
+      optionsRef.current;
     const loaded =
       raw === null ? emptyDataGridSettings : normaliseGridSettings(raw, columns, defaultDensity);
     if (loaded === null) {
@@ -309,13 +303,20 @@ export function useGridSettings<Row extends RowData>(
     settings,
     canSave: status === 'ready',
     update: (updater, announceOn) => enqueue(updater, announceOn?.success),
-    scheduleLayoutSave,
+    noteUserQueryChange: () => {
+      userChangedQueryRef.current = true;
+    },
+    noteUserLayoutChange: () => {
+      userChangedLayoutRef.current = true;
+      scheduleLayoutSave();
+    },
     resetLayout: () => {
       const { columns, defaultDensity, clearLayout, labels } = optionsRef.current;
       cancelLayoutSave();
       const resetTo = defaultSavedLayoutOf(columns, defaultDensity);
       layoutRef.current = resetTo;
       fallbackLayoutRef.current = resetTo;
+      userChangedLayoutRef.current = true;
       clearLayout();
       if (statusRef.current === 'ready') {
         savedLayoutRef.current = resetTo;

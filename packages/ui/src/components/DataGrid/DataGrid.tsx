@@ -176,18 +176,13 @@ export function DataGrid<Row extends RowData>({
     rows: readonly Row[];
     query: DataGridQuery;
   } | null>(null);
-  // Changes the user made through the grid's own controls, which settings loaded late leave be.
-  const userChangedQueryRef = useRef(false);
-  const userChangedLayoutRef = useRef(false);
   const gridQuery = useGridQuery({
     columns,
     initialQuery: queryEnabled ? initialQuery : { ...initialQuery, filters: {}, search: '' },
     initialSorting,
     query,
     onQueryChange,
-    onUserChange: () => {
-      userChangedQueryRef.current = true;
-    },
+    onUserChange: () => gridSettings.noteUserQueryChange(),
     // Called from handlers, layout effects and the settings load, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
       savedFilters.noteQueryChange(nextQuery);
@@ -272,10 +267,7 @@ export function DataGrid<Row extends RowData>({
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
   // Called from event handlers only, after the settings below exist.
-  const noteUserLayoutChange = () => {
-    userChangedLayoutRef.current = true;
-    gridSettings.scheduleLayoutSave();
-  };
+  const noteUserLayoutChange = () => gridSettings.noteUserLayoutChange();
   const columnLayout = useColumnLayout({
     columns,
     initialColumnLayout,
@@ -298,8 +290,6 @@ export function DataGrid<Row extends RowData>({
     defaultDensity: density,
     layout: shownLayout,
     canApplyDefaultFilter: initialQuery === undefined && queryEnabled,
-    userChangedQueryRef,
-    userChangedLayoutRef,
     labels: resolvedLabels,
     onSettingsError,
     applyLayout: (savedLayout) => {
@@ -312,7 +302,6 @@ export function DataGrid<Row extends RowData>({
     onSavedFilterApplied: (savedFilter) => savedFilters.markApplied(savedFilter),
     applyQuery: gridQuery.replaceQuery,
     clearLayout: () => {
-      userChangedLayoutRef.current = true;
       columnLayout.replaceLayout({});
       setChosenDensity(null);
     },
