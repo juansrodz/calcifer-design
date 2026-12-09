@@ -56,6 +56,34 @@ export interface DataGridStorage {
   save: (gridId: string, settings: DataGridSettings) => Promise<void>;
 }
 
+/**
+ * What the grid shows when an app's more menu item is chosen, or when the menu opens for its
+ * `disabled` functions.
+ */
+export interface DataGridSnapshot<Row> {
+  /** The selected rows, else the highlighted row, else none; in the order the grid shows them. */
+  rows: Row[];
+  rowIds: string[];
+  query: DataGridQuery;
+  layout: DataGridSavedLayout;
+  /** Calls `onRefresh`; does nothing without it. */
+  refresh: () => void;
+}
+
+/** An item of the app's own in the grid's more menu. */
+export interface DataGridMenuItem<Row> {
+  /** Stable across renders, and unique among the app's items. */
+  id: string;
+  label: string;
+  /** Called with a snapshot taken as the item is chosen. */
+  onSelect: (snapshot: DataGridSnapshot<Row>) => void;
+  /** A function is called with a snapshot taken as the menu opens. */
+  disabled?: boolean | ((snapshot: DataGridSnapshot<Row>) => boolean);
+  tone?: 'neutral' | 'danger';
+  /** Items with the same group label sit together under it, in first-seen order. */
+  group?: string;
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
@@ -251,5 +279,12 @@ export interface DataGridProps<Row extends RowData> {
    * overwritten; a failed save is undone and announced.
    */
   onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
+  /**
+   * The app's own items for the grid's more menu, the toolbar's last button, which opens a menu
+   * with Compact rows and Reset layout, then these: ungrouped ones first, then each `group` under
+   * its label. Each item hears of the selected rows (else the highlighted row), the query and the
+   * layout. The more button shows when this is non-empty or `storage` is given.
+   */
+  moreMenuItems?: DataGridMenuItem<Row>[];
   labels?: Partial<DataGridLabels>;
 }

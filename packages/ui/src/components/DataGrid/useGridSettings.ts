@@ -1,9 +1,9 @@
 import type { RowData } from '@tanstack/react-table';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { DataGridColumnDef } from './columns';
-import { normaliseColumnLayout } from './columnLayout';
 import type { DataGridLabels } from './labels';
 import {
+  defaultSavedLayoutOf,
   emptyDataGridSettings,
   isSameSavedLayout,
   normaliseGridSettings,
@@ -278,7 +278,7 @@ export function useGridSettings<Row extends RowData>(
     resetLayout: () => {
       const { columns, defaultDensity, clearLayout, labels } = optionsRef.current;
       cancelLayoutSave();
-      const resetTo = { ...normaliseColumnLayout(undefined, columns), density: defaultDensity };
+      const resetTo = defaultSavedLayoutOf(columns, defaultDensity);
       layoutRef.current = resetTo;
       fallbackLayoutRef.current = resetTo;
       clearLayout();

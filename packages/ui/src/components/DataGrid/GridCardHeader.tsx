@@ -10,6 +10,7 @@ import { Segmented } from '../Segmented/Segmented';
 import { Toolbar, ToolbarButton } from '../Toolbar/Toolbar';
 import styles from './DataGrid.module.css';
 import { GridColumnList, type GridColumnListProps } from './GridColumnList';
+import { GridMoreMenu, type GridMoreMenuProps } from './GridMoreMenu';
 import { GridSearch } from './GridSearch';
 import type { DataGridProps, DataGridQuery } from './types';
 
@@ -66,11 +67,13 @@ export interface GridCardHeaderProps {
   matchAnyLabel: string;
   /** Gives the toolbar its Columns button and popover, after the filters button. Left out, none. */
   columnsPopover?: GridCardHeaderColumns;
+  /** Gives the toolbar its more button and menu, the last button. Left out, neither. */
+  moreMenu?: GridMoreMenuProps;
 }
 
 /**
  * The card's heading, with the search field while it shows, the toolbar (search, match mode, the
- * filters button, the Columns button, refresh) and the consumer's actions beside it. Opening the
+ * filters button, the Columns button, refresh, the more button) and the consumer's actions beside it. Opening the
  * search moves focus into its field; Escape there, once it is empty, closes it and returns focus
  * to the search button.
  */
@@ -95,13 +98,15 @@ export function GridCardHeader({
   matchAllLabel,
   matchAnyLabel,
   columnsPopover,
+  moreMenu,
 }: GridCardHeaderProps) {
   const HeadingTag: ElementType = `h${headingLevel}`;
   const hasToolbar =
     search !== undefined ||
     onToggleFilters !== undefined ||
     columnsPopover !== undefined ||
-    onRefresh !== undefined;
+    onRefresh !== undefined ||
+    moreMenu !== undefined;
   const [columnsOpen, setColumnsOpen] = useState(false);
   const clusterRef = useRef<HTMLDivElement>(null);
   // Where focus goes once the search field has opened or closed: the field or the search button
@@ -213,6 +218,7 @@ export function GridCardHeader({
                   }
                 />
               ) : null}
+              {moreMenu ? <GridMoreMenu {...moreMenu} /> : null}
             </Toolbar>
           ) : null}
           {actions ? <div className={styles.actions}>{actions}</div> : null}

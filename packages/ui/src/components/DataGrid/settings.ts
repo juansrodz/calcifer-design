@@ -36,6 +36,14 @@ export function savedLayoutOf(
   };
 }
 
+/** The layout a reset goes back to: the columns as defined, at the grid's `density` prop. */
+export function defaultSavedLayoutOf<Row extends RowData>(
+  columns: readonly DataGridColumnDef<Row, unknown>[],
+  density: DataGridDensity,
+): DataGridSavedLayout {
+  return { ...normaliseColumnLayout(undefined, columns), density };
+}
+
 /** Whether two saved layouts are the same, density included. */
 export function isSameSavedLayout(
   first: DataGridSavedLayout,

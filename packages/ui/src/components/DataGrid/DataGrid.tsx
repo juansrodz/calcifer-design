@@ -13,13 +13,15 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
+import type { MenuItem } from '../Menu/Menu';
 import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
 import styles from './DataGrid.module.css';
-import { GridCardHeader } from './GridCardHeader';
+import { GridCardHeader, type GridCardHeaderProps } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
+import { moreMenuEntriesOf } from './GridMoreMenu';
 import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
 import {
   GridErrorRow,
@@ -29,8 +31,14 @@ import {
 } from './GridStateRows';
 import { resolveDataGridLabels } from './labels';
 import { createQueryMatcher, isSameQuery } from './query';
-import { savedLayoutOf } from './settings';
-import type { DataGridDensity, DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
+import { defaultSavedLayoutOf, isSameSavedLayout, savedLayoutOf } from './settings';
+import type {
+  DataGridDensity,
+  DataGridProps,
+  DataGridQuery,
+  DataGridRowEvent,
+  DataGridSnapshot,
+} from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridSettings, type GridSettings } from './useGridSettings';
 import { useGridHighlight } from './useGridHighlight';
@@ -138,6 +146,7 @@ export function DataGrid<Row extends RowData>({
   onExpandedRowIdsChange,
   storage,
   onSettingsError,
+  moreMenuItems,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -271,8 +280,9 @@ export function DataGrid<Row extends RowData>({
   // The user's density, or saved settings', over the `density` prop; `null` follows the prop.
   const [chosenDensity, setChosenDensity] = useState<DataGridDensity | null>(null);
   const shownDensity = chosenDensity ?? density;
+  // Taken as the more menu opens, for the app items' `disabled` functions.
+  const [moreMenuSnapshot, setMoreMenuSnapshot] = useState<DataGridSnapshot<Row> | null>(null);
   // The more menu's Compact rows sets it.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const setUserDensity = (nextDensity: DataGridDensity | null) => {
     setChosenDensity(nextDensity);
     noteUserLayoutChange();
@@ -709,6 +719,55 @@ export function DataGrid<Row extends RowData>({
       clearFiltersButton = { label: resolvedLabels.clearFilters, onClick: gridQuery.clearFilters };
     }
   }
+  /** The rows the app's items and the export act on, with the query and layout they show in. */
+  const snapshotOf = (): DataGridSnapshot<Row> => {
+    const { selectedIds } = selection;
+    const chosenRows = tableRows.filter((row) =>
+      selectedIds.size > 0 ? selectedIds.has(row.id) : row.id === highlightedId,
+    );
+    return {
+      rows: chosenRows.map((row) => row.original),
+      rowIds: chosenRows.map((row) => row.id),
+      query: gridQuery.query,
+      layout: savedLayoutOf(columnLayout.layout, shownDensity),
+      refresh: () => onRefresh?.(),
+    };
+  };
+  const hasMoreMenu = storage !== undefined || (moreMenuItems?.length ?? 0) > 0;
+  let moreMenu: GridCardHeaderProps['moreMenu'];
+  if (hasMoreMenu) {
+    const atDefaults = isSameSavedLayout(
+      savedLayoutOf(columnLayout.layout, shownDensity),
+      defaultSavedLayoutOf(columns, density),
+    );
+    // The grid's own items, in the order they show.
+    const gridItems: MenuItem[] = [
+      {
+        id: 'compact-rows',
+        label: resolvedLabels.compactRows,
+        checked: shownDensity === 'compact',
+        onSelect: () => setUserDensity(shownDensity === 'compact' ? 'comfortable' : 'compact'),
+      },
+      {
+        id: 'reset-layout',
+        label: resolvedLabels.resetLayout,
+        disabled: atDefaults,
+        onSelect: gridSettings.resetLayout,
+      },
+    ];
+    moreMenu = {
+      label: resolvedLabels.more,
+      items: moreMenuEntriesOf({
+        gridItems,
+        appItems: moreMenuItems ?? [],
+        openSnapshot: moreMenuSnapshot,
+        takeSnapshot: snapshotOf,
+      }),
+      onOpenChange: (open) => {
+        if (open) setMoreMenuSnapshot(snapshotOf());
+      },
+    };
+  }
   let rowCountText = resolvedLabels.rowCount(rows.length);
   if (serverMode && totalRowCount !== undefined) {
     rowCountText = resolvedLabels.loadedRowCount(rows.length, totalRowCount);
@@ -763,9 +822,10 @@ export function DataGrid<Row extends RowData>({
         matchAllLabel={resolvedLabels.matchAll}
         matchAnyLabel={resolvedLabels.matchAny}
         columnsPopover={columnControls.columnsPopover}
+        moreMenu={moreMenu}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
-      {storage ? <LiveRegion message={gridSettings.announcement} politeness="polite" /> : null}
+      {hasMoreMenu ? <LiveRegion message={gridSettings.announcement} politeness="polite" /> : null}
       <div
         ref={scrollRef}
         className={fill ? `${styles.scroll} ${styles.scrollFill}` : styles.scroll}

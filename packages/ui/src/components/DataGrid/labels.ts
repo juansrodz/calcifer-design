@@ -77,6 +77,12 @@ export interface DataGridLabels {
   expandColumn: string;
   expandRow: (rowLabel: string) => string;
   rowActions: string;
+  /** The more button's name; it opens the grid's menu, the toolbar's last button. */
+  more: string;
+  /** The more menu's checked item that switches the rows between compact and comfortable. */
+  compactRows: string;
+  /** The more menu's item that puts the column layout and density back to the defaults. */
+  resetLayout: string;
   /** Announced once the column layout and density are back to the defaults. */
   layoutReset: string;
   /** Announced when the grid could not save a change to the user's settings and undid it. */
@@ -141,6 +147,9 @@ export const defaultDataGridLabels: DataGridLabels = {
   expandColumn: 'Details',
   expandRow: (rowLabel) => `Show details for ${rowLabel}`,
   rowActions: 'Actions',
+  more: 'More',
+  compactRows: 'Compact rows',
+  resetLayout: 'Reset layout',
   layoutReset: 'Layout reset.',
   settingsSaveFailed: 'Couldn’t save your changes. They have been undone.',
 };
