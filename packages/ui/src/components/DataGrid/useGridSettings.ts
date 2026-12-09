@@ -67,6 +67,17 @@ export interface GridSettings {
   announcement: string;
 }
 
+/** Runs an app callback; what it throws is thrown again in a task, as a handler's would be. */
+function callApp(callback: () => void) {
+  try {
+    callback();
+  } catch (error) {
+    setTimeout(() => {
+      throw error;
+    });
+  }
+}
+
 interface SaveWaiter {
   resolve: (saved: boolean) => void;
   success: string | undefined;
@@ -163,20 +174,13 @@ export function useGridSettings<Row extends RowData>(
     const current = layoutRef.current;
     const restored = rebaseSavedLayout(shownLayout, savedLayoutRef.current, current, columns);
     savedLayoutRef.current = shownLayout;
-    if (!isSameSavedLayout(restored, current)) {
-      layoutRef.current = restored;
-      applyLayout(restored);
-    }
+    const layoutChanged = !isSameSavedLayout(restored, current);
+    if (layoutChanged) layoutRef.current = restored;
+    // Answered before the app hears of it, so a callback that throws cannot leave it waiting.
     announce(labels.settingsSaveFailed);
     waiter?.resolve(false);
-    try {
-      onSettingsError?.(failure.error, 'save');
-    } catch (error) {
-      // The app's own error, thrown where an event handler's would be.
-      queueMicrotask(() => {
-        throw error;
-      });
-    }
+    if (layoutChanged) callApp(() => applyLayout(restored));
+    callApp(() => onSettingsError?.(failure.error, 'save'));
   };
 
   const applyLoaded = (raw: DataGridSettings | null) => {

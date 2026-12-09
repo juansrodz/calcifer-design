@@ -44,10 +44,65 @@ export function isSameSavedLayout(
   return first.density === second.density && isSameColumnLayout(first, second);
 }
 
+/** The longest run of ids, not necessarily adjacent, that both orders hold in the same order. */
+function commonSequenceOf(first: readonly string[], second: readonly string[]): Set<string> {
+  // lengths[firstIndex][secondIndex]: the longest common run of the two orders' tails from there.
+  const lengths = Array.from({ length: first.length + 1 }, () =>
+    new Array<number>(second.length + 1).fill(0),
+  );
+  for (let firstIndex = first.length - 1; firstIndex >= 0; firstIndex -= 1) {
+    for (let secondIndex = second.length - 1; secondIndex >= 0; secondIndex -= 1) {
+      const row = lengths[firstIndex] as number[];
+      const below = lengths[firstIndex + 1] as number[];
+      row[secondIndex] =
+        first[firstIndex] === second[secondIndex]
+          ? (below[secondIndex + 1] ?? 0) + 1
+          : Math.max(below[secondIndex] ?? 0, row[secondIndex + 1] ?? 0);
+    }
+  }
+  const common = new Set<string>();
+  let firstIndex = 0;
+  let secondIndex = 0;
+  while (firstIndex < first.length && secondIndex < second.length) {
+    if (first[firstIndex] === second[secondIndex]) {
+      common.add(first[firstIndex] as string);
+      firstIndex += 1;
+      secondIndex += 1;
+    } else if (
+      (lengths[firstIndex + 1]?.[secondIndex] ?? 0) >= (lengths[firstIndex]?.[secondIndex + 1] ?? 0)
+    ) {
+      firstIndex += 1;
+    } else {
+      secondIndex += 1;
+    }
+  }
+  return common;
+}
+
 /**
- * `base` with the change from `previous` to `next` made to it: the columns hidden or shown, the
- * widths set or removed, a new order, a new density. When an earlier change is undone under it,
- * a later change still applies on its own.
+ * `base`'s order with the columns moved from `previous` to `next` moved again: each one goes back
+ * in right after the column it follows in `next`, so moves made under it are kept.
+ */
+function rebaseOrder(
+  base: readonly string[],
+  previous: readonly string[],
+  next: readonly string[],
+): string[] {
+  const unmoved = commonSequenceOf(previous, next);
+  const moved = new Set(next.filter((columnId) => !unmoved.has(columnId)));
+  if (moved.size === 0) return [...base];
+  const order = base.filter((columnId) => !moved.has(columnId));
+  next.forEach((columnId, index) => {
+    if (!moved.has(columnId)) return;
+    const after = index === 0 ? -1 : order.indexOf(next[index - 1] as string);
+    order.splice(after + 1, 0, columnId);
+  });
+  return order;
+}
+
+/**
+ * `base` with the change from `previous` to `next` made to it: columns hidden or shown, widths set
+ * or removed, columns moved, a new density; so a change applies alone when one before it is undone.
  */
 export function rebaseSavedLayout<Row extends RowData>(
   base: DataGridSavedLayout,
@@ -71,11 +126,8 @@ export function rebaseSavedLayout<Row extends RowData>(
     ...Object.entries(base.widths).filter(([columnId]) => !changedWidthIds.has(columnId)),
     ...Object.entries(next.widths).filter(([columnId]) => changedWidthIds.has(columnId)),
   ]);
-  const orderChanged =
-    previous.order.length !== next.order.length ||
-    previous.order.some((columnId, index) => columnId !== next.order[index]);
   const layout = normaliseColumnLayout(
-    { order: orderChanged ? next.order : base.order, widths, hidden },
+    { order: rebaseOrder(base.order, previous.order, next.order), widths, hidden },
     columns,
   );
   return { ...layout, density: previous.density === next.density ? base.density : next.density };

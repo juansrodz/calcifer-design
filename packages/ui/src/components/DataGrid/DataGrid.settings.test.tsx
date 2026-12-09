@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installElementSize } from '../../../test/elementSize';
+import { installHeaderRects } from '../../../test/headerRects';
 import { DataGrid } from './DataGrid';
 import { filterableInventoryColumns, makeInventoryRows, type InventoryRow } from './fixtures';
 import { defaultDataGridLabels } from './labels';
@@ -106,9 +107,9 @@ async function toggleColumn(columnName: string) {
   fireEvent.click(within(popup).getByRole('checkbox', { name: columnName }));
 }
 
-/** The settings region: the grid's second polite live region. */
+/** The settings region: the second polite live region of the grid's card itself. */
 function settingsRegion(): HTMLElement {
-  const regions = screen.getAllByRole('status');
+  const regions = document.querySelectorAll<HTMLElement>('section > [role="status"]');
   expect(regions).toHaveLength(2);
   return regions[1] as HTMLElement;
 }
@@ -357,6 +358,104 @@ describe('layout autosave', () => {
     expect(names).not.toContain('Status');
     expect(onSettingsError).toHaveBeenCalledTimes(1);
     expect(heard).toEqual([defaultDataGridLabels.settingsSaveFailed]);
+  });
+
+  it('a failed column move rolls back alone, and the view matches what is stored', async () => {
+    const restoreHeaderRects = installHeaderRects();
+    const { save, saves, onSettingsError } = await renderLoaded({ enableColumnReordering: true });
+    const heard: string[] = [];
+    const listen = () => {
+      const text = settingsRegion().textContent ?? '';
+      if (text !== '' && text !== heard.at(-1)) heard.push(text);
+    };
+    /** Moves a column one place right with the keyboard: Space, ArrowRight, Space on its grip. */
+    const moveRight = async (columnName: string) => {
+      const header = screen.getByRole('columnheader', { name: columnName });
+      act(() => header.focus());
+      fireEvent.keyDown(header, { key: 'F2', code: 'F2' });
+      // Then the grip, which F2 focused, and the document dnd-kit listens on while moving.
+      const grip = screen.getByRole('button', { name: `Move ${columnName}` });
+      for (const key of [' ', 'ArrowRight', ' ']) {
+        fireEvent.keyDown(document.activeElement ?? grip, {
+          key,
+          code: key === ' ' ? 'Space' : key,
+        });
+        await advance(50);
+      }
+    };
+
+    await moveRight('Name');
+    await advance(autosaveDelay);
+    expect(save).toHaveBeenCalledTimes(1);
+    await moveRight('Status');
+    await advance(autosaveDelay);
+    expect(headerNames()).toEqual([
+      'SKU',
+      'Category',
+      'Name',
+      'Location',
+      'Quantity',
+      'Updated',
+      'Status',
+    ]);
+
+    saves[0]?.reject(new Error('Offline'));
+    await settle();
+    listen();
+    // The second save holds the Status move alone, on the order storage last confirmed.
+    const storedOrder = ['sku', 'name', 'category', 'location', 'quantity', 'updated', 'status'];
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(saves[1]?.settings.layout?.order).toEqual(storedOrder);
+
+    saves[1]?.resolve();
+    await settle();
+    listen();
+
+    expect(headerNames()).toEqual([
+      'SKU',
+      'Name',
+      'Category',
+      'Location',
+      'Quantity',
+      'Updated',
+      'Status',
+    ]);
+    expect(onSettingsError).toHaveBeenCalledTimes(1);
+    expect(heard).toEqual([defaultDataGridLabels.settingsSaveFailed]);
+    restoreHeaderRects();
+  });
+
+  it('a rollback whose layout listener throws still answers the save and keeps saving', async () => {
+    let listenerThrows = false;
+    const onColumnLayoutChange = vi.fn(() => {
+      if (listenerThrows) throw new Error('Listener broke');
+    });
+    const { save, saves, onSettingsError } = await renderLoaded({ onColumnLayoutChange });
+
+    await toggleColumn('Category');
+    await advance(autosaveDelay);
+    await toggleColumn('Status');
+    await advance(autosaveDelay);
+    listenerThrows = true;
+    const failure = new Error('Offline');
+    saves[0]?.reject(failure);
+    await settle();
+
+    // The rollback reached the app, which threw; the save was still answered and announced.
+    expect(onColumnLayoutChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hidden: ['status'] }),
+    );
+    expect(headerNames()).toContain('Category');
+    expect(settingsRegion()).toHaveTextContent(defaultDataGridLabels.settingsSaveFailed);
+    expect(onSettingsError).toHaveBeenCalledWith(failure, 'save');
+    // The queue moved on to the next save.
+    expect(save).toHaveBeenCalledTimes(2);
+    // The app's error is thrown again on its own, not lost in the save's promise.
+    expect(() => vi.advanceTimersByTime(0)).toThrow('Listener broke');
+
+    saves[1]?.resolve();
+    await settle();
+    expect(headerNames()).not.toContain('Status');
   });
 
   it('unmount flushes a pending layout save, and a late answer does nothing', async () => {

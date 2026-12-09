@@ -290,10 +290,11 @@ export function DataGrid<Row extends RowData>({
     labels: resolvedLabels,
     onSettingsError,
     applyLayout: (savedLayout) => {
-      columnLayout.replaceLayout(savedLayout);
+      // The density first: replacing the layout calls the app, which may throw.
       setChosenDensity((current) =>
         (current ?? density) === savedLayout.density ? current : savedLayout.density,
       );
+      columnLayout.replaceLayout(savedLayout);
     },
     applyQuery: gridQuery.replaceQuery,
     clearLayout: () => {

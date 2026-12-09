@@ -264,6 +264,51 @@ describe('rebaseSavedLayout', () => {
     });
   });
 
+  it('moves again only the columns that moved, keeping moves made under it', () => {
+    // Category moved after SKU in the base; the change moves Status after Updated.
+    const base = layoutWith({
+      order: ['sku', 'category', 'name', 'location', 'quantity', 'status', 'updated'],
+    });
+    const previous = layoutWith();
+    const next = layoutWith({
+      order: ['sku', 'name', 'category', 'location', 'quantity', 'updated', 'status'],
+    });
+
+    expect(rebaseSavedLayout(base, previous, next, columns).order).toEqual([
+      'sku',
+      'category',
+      'name',
+      'location',
+      'quantity',
+      'updated',
+      'status',
+    ]);
+  });
+
+  it('drops a move undone under it and keeps the one after', () => {
+    // Name moved right (that save failed), then Status moved right.
+    const confirmed = layoutWith();
+    const afterFailedMove = layoutWith({
+      order: ['sku', 'category', 'name', 'location', 'quantity', 'status', 'updated'],
+    });
+    const afterSecondMove = layoutWith({
+      order: ['sku', 'category', 'name', 'location', 'quantity', 'updated', 'status'],
+    });
+
+    const stored = rebaseSavedLayout(confirmed, afterFailedMove, afterSecondMove, columns);
+    expect(stored.order).toEqual([
+      'sku',
+      'name',
+      'category',
+      'location',
+      'quantity',
+      'updated',
+      'status',
+    ]);
+    // Rolling the view back to it lands on the same order.
+    expect(rebaseSavedLayout(stored, afterSecondMove, afterSecondMove, columns)).toEqual(stored);
+  });
+
   it("keeps the base's order and takes a new density", () => {
     const base = layoutWith({
       order: ['updated', 'sku', 'name', 'category', 'location', 'quantity', 'status'],
