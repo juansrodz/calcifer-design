@@ -241,10 +241,8 @@ function savedFiltersFrom<Row extends RowData>(
 }
 
 /**
- * Settings from whatever storage held, keeping only what can apply: `null` unless it is a
- * version 1 object; saved filters without an id and a name, or repeating an id, are dropped; names
- * are trimmed to 80 characters; queries and layouts lose what the columns do not have; only the
- * first default stays default. A density that is not a density becomes `defaultDensity`.
+ * Settings from whatever storage held, keeping only what can apply; `null` unless it is a version 1
+ * object. Bad entries are dropped, names trimmed, and only the first default stays default.
  */
 export function normaliseGridSettings<Row extends RowData>(
   raw: unknown,

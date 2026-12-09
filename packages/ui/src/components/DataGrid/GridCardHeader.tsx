@@ -118,9 +118,8 @@ export function GridCardHeader({
     moreMenu !== undefined;
   const [columnsOpen, setColumnsOpen] = useState(false);
   const clusterRef = useRef<HTMLDivElement>(null);
-  // Where focus goes once the search field has opened or closed: the field or the search button
-  // exists only after the render the press asked for.
-  // A deleted last saved filter takes its button away, and sends focus to the more button.
+  // Where focus goes after the render a press asked for: the search field or button, or the more
+  // button once the last saved filter is deleted and its button goes.
   const pendingFocusRef = useRef<'field' | 'button' | 'more' | null>(null);
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;

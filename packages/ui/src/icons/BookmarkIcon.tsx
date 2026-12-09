@@ -1,7 +1,6 @@
 /**
- * The bookmark glyph: a ribbon with a notch. Internal on purpose, like the library's other icons:
- * the barrel does not export it and the button around it carries the accessible name. It declares
- * no size; the control that holds it sizes it.
+ * The bookmark glyph: a ribbon with a notch. Internal and decorative, like the other icons: the
+ * button around it carries the name and sets its size.
  */
 export function BookmarkIcon() {
   return (

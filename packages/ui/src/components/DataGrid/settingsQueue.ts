@@ -25,9 +25,8 @@ export interface SettingsQueue {
 }
 
 /**
- * Applies changes one save at a time. Each save sends its change on top of the confirmed settings,
- * the result of the last save that worked, so a change that fails is dropped and the ones queued
- * behind it stay.
+ * Applies changes one save at a time, each on top of the last save that worked, so a change that
+ * fails is dropped and the ones queued behind it stay.
  */
 export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): SettingsQueue {
   let confirmed = emptyDataGridSettings;

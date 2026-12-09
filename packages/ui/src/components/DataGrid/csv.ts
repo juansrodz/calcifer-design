@@ -26,9 +26,8 @@ function csvCell(text: string): string {
 }
 
 /**
- * The rows as CSV text: a header of the column names, then a line per row of each column's text
- * (empty for no text). Columns that have no text are left out. The file starts with a byte order
- * mark, lines end with CRLF, and a cell a spreadsheet would run as a formula gets a leading quote.
+ * The rows as CSV: a header of column names, then each row's text, with columns that have no text
+ * left out. It starts with a BOM, ends lines with CRLF and puts a `'` before a formula.
  */
 export function dataGridCsv<Row extends RowData>(
   rows: readonly Row[],

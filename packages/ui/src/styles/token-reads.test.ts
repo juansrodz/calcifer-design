@@ -536,10 +536,8 @@ const expectations: ReadonlyArray<Expectation> = [
     contains: [' background: CanvasText;'],
     lacks: [],
   },
-  // A danger item's text and highlight read the danger tokens only outside forced colours. Under
-  // them the highlighted item is filled `Highlight` with `HighlightText` ink, and an unguarded danger
-  // rule is the more specific one and would replace both. So the danger rules sit inside the
-  // `not (forced-colors: active)` block, and nowhere before it or after it (the forced block follows).
+  // The danger rules sit only in the `not (forced-colors: active)` block: anywhere else they would
+  // override the forced `Highlight` fill and `HighlightText` ink.
   {
     file: 'components/Menu/Menu.module.css',
     rule: /^@media not \(forced-colors: active\) \{\n([\s\S]*?)^\}/m,

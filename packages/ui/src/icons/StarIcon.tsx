@@ -1,7 +1,6 @@
 /**
- * The star glyph: a five-pointed outline, filled with the ink when `filled`. Internal on purpose,
- * like the library's other icons: the barrel does not export it and the button around it carries
- * the accessible name. It declares no size; the control that holds it sizes it.
+ * The star glyph: a five-pointed outline, filled with the ink when `filled`. Internal and
+ * decorative, like the other icons: the button around it carries the name and sets its size.
  */
 export function StarIcon({ filled = false }: { filled?: boolean }) {
   return (
