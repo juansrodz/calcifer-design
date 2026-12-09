@@ -19,6 +19,7 @@ export function GridMoreMenu({ label, items, onOpenChange }: GridMoreMenuProps) 
       onOpenChange={(open) => onOpenChange?.(open)}
       trigger={
         <ToolbarButton
+          data-grid-more-button=""
           render={
             <IconButton label={label} size="sm">
               <MoreIcon />

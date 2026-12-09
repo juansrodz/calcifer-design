@@ -1,0 +1,588 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axeDocument } from '../../../test/axe';
+import { installElementSize } from '../../../test/elementSize';
+import { DataGrid } from './DataGrid';
+import { filterableInventoryColumns, makeInventoryRows, type InventoryRow } from './fixtures';
+import { emptyDataGridQuery } from './query';
+import type {
+  DataGridSavedFilter,
+  DataGridSavedLayout,
+  DataGridSettings,
+  DataGridStorage,
+} from './types';
+
+type GridProps = React.ComponentProps<typeof DataGrid<InventoryRow>>;
+
+const gridId = 'saved-filters-grid';
+const allColumnIds = ['sku', 'name', 'category', 'location', 'quantity', 'status', 'updated'];
+const saveFailedText = 'Couldn’t save your changes. They have been undone.';
+
+function gridElement(overrides: Partial<GridProps> = {}) {
+  return (
+    <DataGrid<InventoryRow>
+      gridId={gridId}
+      heading="Inventory"
+      rows={makeInventoryRows(20)}
+      columns={filterableInventoryColumns}
+      getRowId={(row) => row.id}
+      enableColumnHiding
+      {...overrides}
+    />
+  );
+}
+
+function savedLayout(change: Partial<DataGridSavedLayout> = {}): DataGridSavedLayout {
+  return { order: allColumnIds, widths: {}, hidden: [], density: 'comfortable', ...change };
+}
+
+function lowStock(change: Partial<DataGridSavedFilter> = {}): DataGridSavedFilter {
+  return {
+    id: 'low-stock',
+    name: 'Low stock',
+    query: { ...emptyDataGridQuery, filters: { status: 'low' } },
+    layout: savedLayout({ hidden: ['location'], density: 'compact' }),
+    isDefault: false,
+    ...change,
+  };
+}
+
+function outOfStock(change: Partial<DataGridSavedFilter> = {}): DataGridSavedFilter {
+  return {
+    id: 'out-of-stock',
+    name: 'Out of stock',
+    query: { ...emptyDataGridQuery, filters: { status: 'out' } },
+    layout: savedLayout(),
+    isDefault: false,
+    ...change,
+  };
+}
+
+function settingsWith(savedFilters: DataGridSavedFilter[]): DataGridSettings {
+  return { version: 1, layout: null, savedFilters };
+}
+
+/** Storage that loads what it is given and records every save; a save can be made to fail. */
+function createStorage(loaded: DataGridSettings | null = null) {
+  const saves: DataGridSettings[] = [];
+  let failures = 0;
+  const storage: DataGridStorage = {
+    load: vi.fn(() => Promise.resolve(loaded)),
+    save: vi.fn((_gridId: string, settings: DataGridSettings) => {
+      if (failures > 0) {
+        failures -= 1;
+        return Promise.reject(new Error('Storage is full'));
+      }
+      saves.push(settings);
+      return Promise.resolve();
+    }),
+  };
+  return {
+    storage,
+    saves,
+    failNextSave: () => {
+      failures += 1;
+    },
+  };
+}
+
+/** Lets the load resolve and React commit what it set. */
+async function settleLoad() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+function moreButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'More' });
+}
+
+function savedFiltersButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Saved filters' });
+}
+
+function toolbarButtonNames(): string[] {
+  const toolbar = screen.getByRole('toolbar', { name: 'Grid tools' });
+  return within(toolbar)
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '');
+}
+
+/** The settings region: the second polite live region of the grid's card. */
+function settingsRegion(): HTMLElement {
+  const regions = document.querySelectorAll<HTMLElement>('section > [role="status"]');
+  expect(regions).toHaveLength(2);
+  return regions[1] as HTMLElement;
+}
+
+async function menuItemNames(user: ReturnType<typeof userEvent.setup>): Promise<string[]> {
+  await user.click(moreButton());
+  const menu = await screen.findByRole('menu');
+  const names = [
+    ...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'),
+  ].map((item) => item.textContent ?? '');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+  return names;
+}
+
+async function openSaveDialog(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(moreButton());
+  const menu = await screen.findByRole('menu');
+  await user.click(within(menu).getByRole('menuitem', { name: 'Save current filter…' }));
+  return screen.findByRole('dialog', { name: 'Save filter' });
+}
+
+async function openSavedFilters(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(savedFiltersButton());
+  return screen.findByRole('dialog', { name: 'Saved filters' });
+}
+
+function statusCells(): string[] {
+  const statusIndex = screen
+    .getAllByRole('columnheader')
+    .findIndex((header) => header.textContent === 'Status');
+  return screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('gridcell')[statusIndex]?.textContent ?? '');
+}
+
+let restoreElementSize: () => void;
+
+beforeEach(() => {
+  restoreElementSize = installElementSize({ viewportHeight: 2000, rowHeight: 40 });
+});
+
+afterEach(() => {
+  restoreElementSize();
+});
+
+describe('saving a filter', () => {
+  it('saves the current query and layout under a name', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage();
+    render(
+      gridElement({
+        storage,
+        initialQuery: { filters: { status: 'low' } },
+        initialColumnLayout: { hidden: ['location'] },
+      }),
+    );
+    await settleLoad();
+    // Save current filter comes first in the menu.
+    expect(await menuItemNames(user)).toEqual([
+      'Save current filter…',
+      'Compact rows',
+      'Reset layout',
+    ]);
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await waitFor(() => expect(nameField).toHaveFocus());
+    await user.type(nameField, '  Low stock ');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(saves).toHaveLength(1);
+    expect(saves[0]?.savedFilters).toEqual([
+      {
+        id: expect.any(String),
+        name: 'Low stock',
+        query: { ...emptyDataGridQuery, filters: { status: 'low' } },
+        layout: savedLayout({ hidden: ['location'] }),
+        isDefault: false,
+      },
+    ]);
+    expect(moreButton()).toHaveFocus();
+    expect(settingsRegion()).toHaveTextContent('Saved filter Low stock.');
+
+    // The new filter is marked applied.
+    const popover = await openSavedFilters(user);
+    expect(within(popover).getByRole('button', { name: 'Low stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
+  it('saves a filter as the default, clearing the other default', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(settingsWith([lowStock({ isDefault: true })]));
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Everything');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Use as my default' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      saves[0]?.savedFilters.map((savedFilter) => [savedFilter.name, savedFilter.isDefault]),
+    ).toEqual([
+      ['Low stock', false],
+      ['Everything', true],
+    ]);
+  });
+
+  it('an empty name shows the error and keeps the dialog open', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage();
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, '   ');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(nameField).toHaveAttribute('aria-invalid', 'true');
+    expect(nameField).toHaveAccessibleDescription(expect.stringContaining('Enter a name.'));
+    expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
+    expect(storage.save).not.toHaveBeenCalled();
+  });
+
+  it('Enter in the name field saves', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage();
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Everything{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(saves[0]?.savedFilters.map((savedFilter) => savedFilter.name)).toEqual(['Everything']);
+  });
+
+  it('Cancel closes without saving and returns focus to the more button', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage();
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Low stock');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(storage.save).not.toHaveBeenCalled();
+    expect(moreButton()).toHaveFocus();
+    // The next opening starts empty.
+    const reopened = await openSaveDialog(user);
+    expect(within(reopened).getByRole('textbox', { name: 'Name' })).toHaveValue('');
+  });
+
+  it('a name over 80 characters cannot be typed', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage();
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    await user.type(nameField, 'x'.repeat(90));
+    expect(nameField.value).toHaveLength(80);
+  });
+
+  it('a name matching another ignoring case warns, and saving replaces it', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    render(gridElement({ storage, initialQuery: { filters: { status: 'in stock' } } }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, 'LOW stock');
+    expect(nameField).toHaveAccessibleDescription(
+      'A saved filter named “Low stock” exists. Saving replaces it.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const savedFilters = saves[0]?.savedFilters ?? [];
+    expect(savedFilters.map((savedFilter) => [savedFilter.id, savedFilter.name])).toEqual([
+      ['low-stock', 'LOW stock'],
+      ['out-of-stock', 'Out of stock'],
+    ]);
+    expect(savedFilters[0]?.query.filters).toEqual({ status: 'in stock' });
+  });
+
+  it('a failed save keeps the dialog open with the name and announces the failure', async () => {
+    const user = userEvent.setup();
+    const onSettingsError = vi.fn();
+    const { storage, failNextSave } = createStorage();
+    render(gridElement({ storage, onSettingsError }));
+    await settleLoad();
+    failNextSave();
+    const dialog = await openSaveDialog(user);
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, 'Low stock');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
+    expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
+    expect(nameField).toHaveValue('Low stock');
+    expect(onSettingsError).toHaveBeenCalledWith(expect.any(Error), 'save');
+    // The rollback leaves nothing saved, so no saved-filters button.
+    expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
+  });
+});
+
+describe('the saved-filters popover', () => {
+  it('applying a saved filter sets its query and layout and marks it', async () => {
+    const user = userEvent.setup();
+    const onQueryChange = vi.fn();
+    const onColumnLayoutChange = vi.fn();
+    const { storage } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    render(gridElement({ storage, onQueryChange, onColumnLayoutChange }));
+    await settleLoad();
+    expect(toolbarButtonNames()).toEqual(['Filters', 'Saved filters', 'Columns', 'More']);
+    expect(savedFiltersButton()).toHaveAttribute('aria-pressed', 'false');
+
+    const popover = await openSavedFilters(user);
+    expect(savedFiltersButton()).toHaveAttribute('aria-pressed', 'true');
+    const applyButtons = within(popover)
+      .getAllByRole('listitem')
+      .map((item) => within(item).getAllByRole('button')[0]?.textContent);
+    expect(applyButtons).toEqual(['Low stock', 'Out of stock']);
+    expect(within(popover).getByRole('button', { name: 'Low stock' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    await user.click(within(popover).getByRole('button', { name: 'Low stock' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+    expect(new Set(statusCells())).toEqual(new Set(['low']));
+    expect(screen.queryByRole('columnheader', { name: 'Location' })).toBeNull();
+    expect(screen.getByRole('grid')).toHaveAttribute('data-density', 'compact');
+    expect(onQueryChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filters: { status: 'low' } }),
+    );
+    expect(onColumnLayoutChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hidden: ['location'] }),
+    );
+    expect(settingsRegion()).toHaveTextContent('Applied saved filter Low stock.');
+
+    const reopened = await openSavedFilters(user);
+    expect(within(reopened).getByRole('button', { name: 'Low stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(within(reopened).getByRole('button', { name: 'Out of stock' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('changing a filter unmarks it', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Low stock' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+    // A sort is a change to the query.
+    await user.click(screen.getByRole('columnheader', { name: 'Name' }));
+    const reopened = await openSavedFilters(user);
+    expect(within(reopened).getByRole('button', { name: 'Low stock' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('the default toggle moves the default and announces it', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(
+      settingsWith([lowStock({ isDefault: true }), outOfStock()]),
+    );
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    expect(within(popover).getByText('Default')).toBeInTheDocument();
+    const lowToggle = within(popover).getByRole('button', { name: 'Use Low stock as my default' });
+    const outToggle = within(popover).getByRole('button', {
+      name: 'Use Out of stock as my default',
+    });
+    expect(lowToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(outToggle).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(outToggle);
+    await waitFor(() =>
+      expect(settingsRegion()).toHaveTextContent('Out of stock is now your default.'),
+    );
+    expect(
+      saves.at(-1)?.savedFilters.map((savedFilter) => [savedFilter.id, savedFilter.isDefault]),
+    ).toEqual([
+      ['low-stock', false],
+      ['out-of-stock', true],
+    ]);
+    expect(lowToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(outToggle).toHaveAttribute('aria-pressed', 'true');
+    // The tag follows the default.
+    const outRow = outToggle.closest('li') as HTMLElement;
+    expect(within(outRow).getByText('Default')).toBeInTheDocument();
+    expect(within(popover).getAllByText('Default')).toHaveLength(1);
+  });
+
+  it('pressing it again clears the default', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(settingsWith([lowStock({ isDefault: true })]));
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    const toggle = within(popover).getByRole('button', { name: 'Use Low stock as my default' });
+    await user.click(toggle);
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent('No default filter.'));
+    expect(saves.at(-1)?.savedFilters[0]?.isDefault).toBe(false);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(popover).queryByText('Default')).toBeNull();
+  });
+
+  it('a failed default change rolls back and announces the failure', async () => {
+    const user = userEvent.setup();
+    const { storage, failNextSave } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    failNextSave();
+    const popover = await openSavedFilters(user);
+    const toggle = within(popover).getByRole('button', { name: 'Use Low stock as my default' });
+    await user.click(toggle);
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('deleting a filter removes it and announces it', async () => {
+    const user = userEvent.setup();
+    const { storage, saves } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Delete Low stock' }));
+    await waitFor(() =>
+      expect(settingsRegion()).toHaveTextContent('Deleted saved filter Low stock.'),
+    );
+    expect(saves.at(-1)?.savedFilters.map((savedFilter) => savedFilter.id)).toEqual([
+      'out-of-stock',
+    ]);
+    expect(within(popover).queryByRole('button', { name: 'Low stock' })).toBeNull();
+    // Focus moves to the entry now in its place.
+    expect(within(popover).getByRole('button', { name: 'Delete Out of stock' })).toHaveFocus();
+  });
+
+  it('deleting the applied filter unmarks it', async () => {
+    const user = userEvent.setup();
+    // The default layout, so that applying it schedules no layout save to fail instead.
+    const { storage, failNextSave } = createStorage(
+      settingsWith([lowStock({ layout: savedLayout() }), outOfStock()]),
+    );
+    render(gridElement({ storage }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Low stock' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+    // A delete that fails brings the filter back, unmarked.
+    failNextSave();
+    const reopened = await openSavedFilters(user);
+    await user.click(within(reopened).getByRole('button', { name: 'Delete Low stock' }));
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
+    expect(within(reopened).getByRole('button', { name: 'Low stock' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('a failed delete puts it back and announces the failure', async () => {
+    const user = userEvent.setup();
+    const onSettingsError = vi.fn();
+    const { storage, failNextSave } = createStorage(settingsWith([lowStock(), outOfStock()]));
+    render(gridElement({ storage, onSettingsError }));
+    await settleLoad();
+    failNextSave();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Delete Low stock' }));
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
+    const names = within(popover)
+      .getAllByRole('listitem')
+      .map((item) => within(item).getAllByRole('button')[0]?.textContent);
+    expect(names).toEqual(['Low stock', 'Out of stock']);
+    expect(onSettingsError).toHaveBeenCalledWith(expect.any(Error), 'save');
+  });
+
+  it('deleting the last filter removes the button and moves focus to the more button', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    const popover = await openSavedFilters(user);
+    await user.click(within(popover).getByRole('button', { name: 'Delete Low stock' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Saved filters' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
+    expect(moreButton()).toHaveFocus();
+  });
+});
+
+describe('when saved filters are off', () => {
+  async function expectNoSavedFilters(user: ReturnType<typeof userEvent.setup>) {
+    expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
+    expect(await menuItemNames(user)).not.toContain('Save current filter…');
+  }
+
+  it('no saved-filters button with a read-only query, before the load resolves, or after a load failure', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([lowStock()]);
+
+    // A read-only query.
+    const readOnly = createStorage(stored);
+    const { unmount: unmountReadOnly } = render(
+      gridElement({ storage: readOnly.storage, query: emptyDataGridQuery }),
+    );
+    await settleLoad();
+    await expectNoSavedFilters(user);
+    unmountReadOnly();
+
+    // A load still pending.
+    const pending: DataGridStorage = {
+      load: () => new Promise(() => {}),
+      save: vi.fn(() => Promise.resolve()),
+    };
+    const { unmount: unmountPending } = render(gridElement({ storage: pending }));
+    await settleLoad();
+    await expectNoSavedFilters(user);
+    unmountPending();
+
+    // A load that failed.
+    const failing: DataGridStorage = {
+      load: () => Promise.reject(new Error('Unreadable')),
+      save: vi.fn(() => Promise.resolve()),
+    };
+    render(gridElement({ storage: failing, onSettingsError: vi.fn() }));
+    await settleLoad();
+    await expectNoSavedFilters(user);
+    expect(failing.save).not.toHaveBeenCalled();
+  });
+
+  it('a controlled query with a handler still saves filters', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock()]));
+    render(gridElement({ storage, query: emptyDataGridQuery, onQueryChange: vi.fn() }));
+    await settleLoad();
+    expect(savedFiltersButton()).toBeInTheDocument();
+    expect(await menuItemNames(user)).toContain('Save current filter…');
+  });
+});
+
+describe('accessibility', () => {
+  it('axe passes with the popover open', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock({ isDefault: true }), outOfStock()]));
+    render(gridElement({ storage, initialQuery: {} }));
+    await settleLoad();
+    await openSavedFilters(user);
+    expect(await axeDocument()).toHaveNoViolations();
+  });
+
+  it('axe passes with the dialog open', async () => {
+    const user = userEvent.setup();
+    const { storage } = createStorage(settingsWith([lowStock()]));
+    render(gridElement({ storage }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'low stock');
+    expect(await axeDocument()).toHaveNoViolations();
+  });
+});

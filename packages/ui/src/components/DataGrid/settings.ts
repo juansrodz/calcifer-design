@@ -12,7 +12,7 @@ import type {
   DataGridSettings,
 } from './types';
 
-const maxFilterNameLength = 80;
+export const maxFilterNameLength = 80;
 
 /** No layout and no saved filters. Frozen: grids and tests share it, so nothing may change it. */
 export const emptyDataGridSettings: DataGridSettings = {

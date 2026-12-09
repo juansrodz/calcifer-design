@@ -49,6 +49,7 @@ import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
 import { useLoadMore } from './useLoadMore';
 import { useResultAnnouncement, type ResultAnnouncement } from './useResultAnnouncement';
+import { useSavedFilters, type SavedFilters } from './useSavedFilters';
 import { useRowExpansion } from './useRowExpansion';
 import { useRowSelection, type RowSelection } from './useRowSelection';
 
@@ -183,6 +184,7 @@ export function DataGrid<Row extends RowData>({
     onQueryChange,
     onUserChange: () => {
       userChangedQueryRef.current = true;
+      savedFilters.unmark();
     },
     // Called from event handlers and layout effects only, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
@@ -314,6 +316,14 @@ export function DataGrid<Row extends RowData>({
       columnLayout.replaceLayout({});
       setChosenDensity(null);
     },
+  });
+  // Annotated for the query handler above, which unmarks the applied filter before this line runs.
+  const savedFilters: SavedFilters = useSavedFilters({
+    gridSettings,
+    queryEnabled,
+    query: gridQuery.query,
+    layout: savedLayoutOf(columnLayout.layout, shownDensity),
+    labels: resolvedLabels,
   });
 
   const table = useTable({
@@ -744,6 +754,7 @@ export function DataGrid<Row extends RowData>({
     );
     // The grid's own items, in the order they show.
     const gridItems: MenuItem[] = [
+      ...(savedFilters.menuItem ? [savedFilters.menuItem] : []),
       {
         id: 'compact-rows',
         label: resolvedLabels.compactRows,
@@ -825,6 +836,8 @@ export function DataGrid<Row extends RowData>({
         matchAnyLabel={resolvedLabels.matchAny}
         columnsPopover={columnControls.columnsPopover}
         moreMenu={moreMenu}
+        savedFilters={savedFilters.popover}
+        saveFilterDialog={savedFilters.dialog}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
       {hasMoreMenu ? <LiveRegion message={gridSettings.announcement} politeness="polite" /> : null}

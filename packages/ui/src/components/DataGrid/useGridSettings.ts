@@ -13,6 +13,7 @@ import { createSettingsQueue, type SettingsQueue, type SettingsUpdater } from '.
 import type {
   DataGridDensity,
   DataGridQuery,
+  DataGridSavedFilter,
   DataGridSavedLayout,
   DataGridSettings,
   DataGridStorage,
@@ -63,6 +64,10 @@ export interface GridSettings {
   scheduleLayoutSave: () => void;
   /** Puts the layout and density back to the defaults, and saves that at once. */
   resetLayout: () => void;
+  /** Shows a saved filter's query and layout, as the default filter is shown on load. */
+  applySavedFilter: (savedFilter: DataGridSavedFilter) => void;
+  /** Says something in the settings live region. */
+  announce: (message: string) => void;
   /** The text of the settings live region. */
   announcement: string;
 }
@@ -265,16 +270,18 @@ export function useGridSettings<Row extends RowData>(
     };
   }, [mount, handlersRef]);
 
+  const scheduleLayoutSave = () => {
+    if (mount.storage === undefined || statusRef.current === 'failed') return;
+    if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
+    layoutTimerRef.current = setTimeout(saveLayoutNow, layoutSaveDelayMs);
+  };
+
   return {
     status,
     settings,
     canSave: status === 'ready',
     update: (updater, announceOn) => enqueue(updater, announceOn?.success),
-    scheduleLayoutSave: () => {
-      if (mount.storage === undefined || statusRef.current === 'failed') return;
-      if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
-      layoutTimerRef.current = setTimeout(saveLayoutNow, layoutSaveDelayMs);
-    },
+    scheduleLayoutSave,
     resetLayout: () => {
       const { columns, defaultDensity, clearLayout, labels } = optionsRef.current;
       cancelLayoutSave();
@@ -291,6 +298,15 @@ export function useGridSettings<Row extends RowData>(
       if (statusRef.current === 'loading') layoutSaveDueRef.current = true;
       announce(labels.layoutReset);
     },
+    applySavedFilter: (savedFilter) => {
+      const { applyLayout, applyQuery } = optionsRef.current;
+      layoutRef.current = savedFilter.layout;
+      applyLayout(savedFilter.layout);
+      applyQuery(savedFilter.query);
+      // The layout shown is the user's layout now, saved as their own changes are.
+      scheduleLayoutSave();
+    },
+    announce,
     announcement,
   };
 }

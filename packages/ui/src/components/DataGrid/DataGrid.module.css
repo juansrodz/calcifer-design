@@ -917,6 +917,44 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   gap: var(--space-2);
 }
 
+/* The saved-filters popover's list: past 8 entries it scrolls. */
+.savedFilterList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-block-size: calc(var(--size-touch) * 8 + var(--space-1) * 7 + var(--space-1) * 2);
+  margin: 0;
+
+  /* Room for the controls' focus rings, which the scrolling clip would cut at the edges. */
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* An entry: the apply button takes the room left, then the Default tag, the toggle and delete. */
+.savedFilter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.savedFilterApply {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Holds the check's place on the entries not applied, so the names line up. */
+.savedFilterNoMark {
+  width: 1rem;
+}
+
+/* The Save filter dialog's body: the name field, then Use as my default. */
+.saveFilterBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .spacerCell {
   padding: 0;
   border: 0;

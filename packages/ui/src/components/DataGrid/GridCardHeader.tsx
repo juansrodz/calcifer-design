@@ -11,6 +11,8 @@ import { Toolbar, ToolbarButton } from '../Toolbar/Toolbar';
 import styles from './DataGrid.module.css';
 import { GridColumnList, type GridColumnListProps } from './GridColumnList';
 import { GridMoreMenu, type GridMoreMenuProps } from './GridMoreMenu';
+import { GridSaveFilterDialog, type GridSaveFilterDialogProps } from './GridSaveFilterDialog';
+import { GridSavedFilters, type GridSavedFiltersProps } from './GridSavedFilters';
 import { GridSearch } from './GridSearch';
 import type { DataGridProps, DataGridQuery } from './types';
 
@@ -69,13 +71,17 @@ export interface GridCardHeaderProps {
   columnsPopover?: GridCardHeaderColumns;
   /** Gives the toolbar its more button and menu, the last button. Left out, neither. */
   moreMenu?: GridMoreMenuProps;
+  /** Gives the toolbar its saved-filters button and popover, before Columns. Left out, neither. */
+  savedFilters?: GridSavedFiltersProps;
+  /** The Save filter dialog, which hands focus back to the more button as it closes. */
+  saveFilterDialog?: Omit<GridSaveFilterDialogProps, 'finalFocus'>;
 }
 
 /**
  * The card's heading, with the search field while it shows, the toolbar (search, match mode, the
- * filters button, the Columns button, refresh, the more button) and the consumer's actions beside it. Opening the
- * search moves focus into its field; Escape there, once it is empty, closes it and returns focus
- * to the search button.
+ * filters button, saved filters, the Columns button, refresh, the more button) and the consumer's
+ * actions beside it. Opening the search moves focus into its field; Escape there, once it is empty,
+ * closes it and returns focus to the search button.
  */
 export function GridCardHeader({
   heading,
@@ -99,11 +105,14 @@ export function GridCardHeader({
   matchAnyLabel,
   columnsPopover,
   moreMenu,
+  savedFilters,
+  saveFilterDialog,
 }: GridCardHeaderProps) {
   const HeadingTag: ElementType = `h${headingLevel}`;
   const hasToolbar =
     search !== undefined ||
     onToggleFilters !== undefined ||
+    savedFilters !== undefined ||
     columnsPopover !== undefined ||
     onRefresh !== undefined ||
     moreMenu !== undefined;
@@ -111,14 +120,23 @@ export function GridCardHeader({
   const clusterRef = useRef<HTMLDivElement>(null);
   // Where focus goes once the search field has opened or closed: the field or the search button
   // exists only after the render the press asked for.
-  const pendingFocusRef = useRef<'field' | 'button' | null>(null);
+  // A deleted last saved filter takes its button away, and sends focus to the more button.
+  const pendingFocusRef = useRef<'field' | 'button' | 'more' | null>(null);
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
     pendingFocusRef.current = null;
-    const selector = target === 'field' ? '[data-grid-search-field]' : '[data-grid-search-button]';
-    clusterRef.current?.querySelector<HTMLElement>(selector)?.focus();
+    const selectors = {
+      field: '[data-grid-search-field]',
+      button: '[data-grid-search-button]',
+      more: '[data-grid-more-button]',
+    };
+    clusterRef.current?.querySelector<HTMLElement>(selectors[target])?.focus();
   });
+  const moreButton = () =>
+    clusterRef.current?.querySelector<HTMLElement>('[data-grid-more-button]') ?? null;
+  // One level below the card's heading, as the filtered-empty state's is.
+  const popupHeadingLevel = headingLevel === 2 ? 3 : 4;
   return (
     <header className={styles.header}>
       <HeadingTag id={headingId} className={styles.heading}>
@@ -182,13 +200,21 @@ export function GridCardHeader({
                   }
                 />
               ) : null}
+              {savedFilters ? (
+                <GridSavedFilters
+                  {...savedFilters}
+                  headingLevel={popupHeadingLevel}
+                  onEmptied={() => {
+                    pendingFocusRef.current = 'more';
+                  }}
+                />
+              ) : null}
               {columnsPopover ? (
                 <Popover
                   open={columnsOpen}
                   onOpenChange={setColumnsOpen}
                   heading={columnsPopover.heading}
-                  // One level below the card's heading, as the filtered-empty state's is.
-                  headingLevel={headingLevel === 2 ? 3 : 4}
+                  headingLevel={popupHeadingLevel}
                   align="end"
                   trigger={
                     <ToolbarButton
@@ -223,6 +249,9 @@ export function GridCardHeader({
           ) : null}
           {actions ? <div className={styles.actions}>{actions}</div> : null}
         </div>
+      ) : null}
+      {saveFilterDialog ? (
+        <GridSaveFilterDialog {...saveFilterDialog} finalFocus={moreButton} />
       ) : null}
     </header>
   );
