@@ -84,6 +84,15 @@ export interface DataGridMenuItem<Row> {
   group?: string;
 }
 
+/** What the grid hands the app to export in server mode, which holds the rows it cannot see. */
+export interface DataGridExportRequest {
+  query: DataGridQuery;
+  /** The selected rows' ids, in the order the grid reports them; empty for none. */
+  selectedRowIds: string[];
+  /** The visible column ids, in the order they show. */
+  columns: string[];
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
@@ -283,8 +292,18 @@ export interface DataGridProps<Row extends RowData> {
    * The app's own items for the grid's more menu, the toolbar's last button, which opens a menu
    * with Compact rows and Reset layout, then these: ungrouped ones first, then each `group` under
    * its label. Each item hears of the selected rows (else the highlighted row), the query and the
-   * layout. The more button shows when this is non-empty or `storage` is given.
+   * layout. The more button shows when this is non-empty, `storage` is given or Export is on.
    */
   moreMenuItems?: DataGridMenuItem<Row>[];
+  /**
+   * Adds Export to the more menu. In client mode it downloads `gridId.csv`: the selected rows if
+   * any are selected, else every row that matches the query, in the order shown, with the visible
+   * columns in the order they show. Columns with no text (a display column with neither a
+   * `textValue` nor an accessor) are left out. In server mode the grid cannot see every row, so
+   * Export calls `onExport` and does nothing else; without `onExport` it is not offered there.
+   */
+  enableExport?: boolean;
+  /** Server mode's Export: what to export, for the app to fetch and save. Ignored in client mode. */
+  onExport?: (request: DataGridExportRequest) => void;
   labels?: Partial<DataGridLabels>;
 }
