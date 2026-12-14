@@ -212,19 +212,21 @@ describe('createSettingsQueue', () => {
     expect(namesOf(saves[1]?.settings ?? emptyDataGridSettings)).toEqual(['autosave', 'flush']);
   });
 
-  it('tells each change whether it saved, before its onSettled', async () => {
+  it('tells each change whether it saved, with the error, before its onSettled', async () => {
     const { queue, saves, onSettled } = createFixture();
     const heard: string[] = [];
     onSettled.mockImplementation((_shown, failure) => {
       heard.push(failure === null ? 'settled' : 'settled failed');
     });
-    queue.enqueue(addFilter('first'), (saved) => heard.push(`first ${saved}`));
-    queue.enqueue(addFilter('second'), (saved) => heard.push(`second ${saved}`));
+    const outcomeOf = (failure: { error: unknown } | null) =>
+      failure === null ? 'saved' : String((failure.error as Error).message);
+    queue.enqueue(addFilter('first'), (failure) => heard.push(`first ${outcomeOf(failure)}`));
+    queue.enqueue(addFilter('second'), (failure) => heard.push(`second ${outcomeOf(failure)}`));
     saves[0]?.reject(new Error('Storage is full'));
     await settle();
     saves[1]?.resolve();
     await settle();
-    expect(heard).toEqual(['first false', 'settled failed', 'second true', 'settled']);
+    expect(heard).toEqual(['first Storage is full', 'settled failed', 'second saved', 'settled']);
   });
 
   it('still tells each change whether it saved after dispose', async () => {
@@ -236,10 +238,11 @@ describe('createSettingsQueue', () => {
     queue.dispose();
     saves[0]?.resolve();
     await settle();
-    saves[1]?.reject(new Error('Storage is full'));
+    const storageFull = new Error('Storage is full');
+    saves[1]?.reject(storageFull);
     await settle();
-    expect(first).toHaveBeenCalledExactlyOnceWith(true);
-    expect(second).toHaveBeenCalledExactlyOnceWith(false);
+    expect(first).toHaveBeenCalledExactlyOnceWith(null);
+    expect(second).toHaveBeenCalledExactlyOnceWith({ error: storageFull });
     expect(onSettled).not.toHaveBeenCalled();
   });
 

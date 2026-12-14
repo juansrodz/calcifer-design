@@ -817,8 +817,16 @@ describe('when the grid is hidden and shown again', () => {
     };
   }
 
-  function hostElement(storage: DataGridStorage, visible: boolean) {
-    return <Activity mode={visible ? 'visible' : 'hidden'}>{gridElement({ storage })}</Activity>;
+  function hostElement(
+    storage: DataGridStorage,
+    visible: boolean,
+    overrides: Partial<GridProps> = {},
+  ) {
+    return (
+      <Activity mode={visible ? 'visible' : 'hidden'}>
+        {gridElement({ storage, ...overrides })}
+      </Activity>
+    );
   }
 
   it('saves nothing until storage is read again, and keeps the filter the user applied', async () => {
@@ -918,18 +926,21 @@ describe('when the grid is hidden and shown again', () => {
     const user = userEvent.setup();
     const stored = settingsWith([outOfStock()]);
     const { storage, saves, answerLoad, holdNextSaves, releaseSaves } = createSlowStorage(stored);
-    const { rerender } = render(hostElement(storage, true));
+    const onSettingsError = vi.fn();
+    const { rerender } = render(hostElement(storage, true, { onSettingsError }));
     await answerLoad(0);
     holdNextSaves();
     const dialog = await openSaveDialog(user);
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Fresh');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    rerender(hostElement(storage, false));
-    rerender(hostElement(storage, true));
+    rerender(hostElement(storage, false, { onSettingsError }));
+    rerender(hostElement(storage, true, { onSettingsError }));
     await settleLoad();
     await releaseSaves('failed');
     expect(settingsRegion()).toHaveTextContent(saveFailedText);
+    // The app hears of it too, once.
+    expect(onSettingsError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), 'save');
 
     // The dialog is still open once storage is read, and its next save is answered on its own.
     await answerLoad(1);
@@ -945,6 +956,7 @@ describe('when the grid is hidden and shown again', () => {
       'Fresher',
     ]);
     expect(settingsRegion()).toHaveTextContent('Saved filter Fresher.');
+    expect(onSettingsError).toHaveBeenCalledTimes(1);
   });
 
   it('two hide and show cycles inside one save read storage only once it has landed', async () => {

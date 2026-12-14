@@ -3,11 +3,20 @@ import type { DataGridSettings } from './types';
 
 export type SettingsUpdater = (settings: DataGridSettings) => DataGridSettings;
 
+export interface SaveFailure {
+  error: unknown;
+}
+
+interface QueuedChange {
+  updater: SettingsUpdater;
+  onSaved?: (failure: SaveFailure | null) => void;
+}
+
 export interface SettingsQueueOptions {
   /** Stores the settings; rejects when it cannot. */
   send: (settings: DataGridSettings) => Promise<void>;
   /** Runs after each save with the settings to show, and the failure when the save failed. */
-  onSettled: (shown: DataGridSettings, failure: { error: unknown } | null) => void;
+  onSettled: (shown: DataGridSettings, failure: SaveFailure | null) => void;
 }
 
 export interface SettingsQueue {
@@ -15,9 +24,13 @@ export interface SettingsQueue {
   start: (confirmed: DataGridSettings) => void;
   /**
    * Queues a change and returns the settings to show now: the confirmed ones with every change.
-   * `onSaved` hears whether this change saved, before `onSettled` and even after dispose.
+   * `onSaved` hears this change's failure, or `null` once it saved, before `onSettled` and even
+   * after dispose.
    */
-  enqueue: (updater: SettingsUpdater, onSaved?: (saved: boolean) => void) => DataGridSettings;
+  enqueue: (
+    updater: SettingsUpdater,
+    onSaved?: (failure: SaveFailure | null) => void,
+  ) => DataGridSettings;
   /**
    * After this, `onSettled` is never called and `enqueue` does nothing; saves already queued still
    * send, in order, so a change made just before is not lost.
@@ -33,7 +46,7 @@ export interface SettingsQueue {
  */
 export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): SettingsQueue {
   let confirmed = emptyDataGridSettings;
-  const queued: { updater: SettingsUpdater; onSaved?: (saved: boolean) => void }[] = [];
+  const queued: QueuedChange[] = [];
   let isSending = false;
   let isDisposed = false;
   let idleWaiters: (() => void)[] = [];
@@ -58,12 +71,12 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
       sent = confirmed;
       saving = Promise.reject(error);
     }
-    const settle = (failure: { error: unknown } | null) => {
+    const settle = (failure: SaveFailure | null) => {
       queued.shift();
       isSending = false;
       if (failure === null) confirmed = sent;
       try {
-        change.onSaved?.(failure === null);
+        change.onSaved?.(failure);
         if (!isDisposed) onSettled(shown(), failure);
       } finally {
         sendNext();

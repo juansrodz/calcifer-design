@@ -10,7 +10,12 @@ import {
   normaliseGridSettings,
   rebaseSavedLayout,
 } from './settings';
-import { createSettingsQueue, type SettingsQueue, type SettingsUpdater } from './settingsQueue';
+import {
+  createSettingsQueue,
+  type SaveFailure,
+  type SettingsQueue,
+  type SettingsUpdater,
+} from './settingsQueue';
 import type {
   DataGridDensity,
   DataGridQuery,
@@ -159,10 +164,14 @@ export function useGridSettings<Row extends RowData>(
     const queue = queueRef.current;
     if (queue === null || statusRef.current !== 'ready') return Promise.resolve(false);
     return new Promise((resolve) => {
-      const answer = (saved: boolean) => {
-        if (!saved) announceSaveFailed();
+      const answer = (failure: SaveFailure | null) => {
+        if (failure !== null) announceSaveFailed();
         else if (success !== undefined) announce(success);
-        resolve(saved);
+        resolve(failure === null);
+        // Once the run is gone its queue settles silently, so the app hears of the failure here.
+        if (failure !== null && queueRef.current !== queue) {
+          callApp(() => optionsRef.current.onSettingsError?.(failure.error, 'save'));
+        }
       };
       setSettings(queue.enqueue(updater, answer));
     });
@@ -179,7 +188,7 @@ export function useGridSettings<Row extends RowData>(
   };
 
   // Runs after the save's own answer, so an app callback that throws cannot leave it waiting.
-  const settle = (shown: DataGridSettings, failure: { error: unknown } | null) => {
+  const settle = (shown: DataGridSettings, failure: SaveFailure | null) => {
     setSettings(shown);
     if (failure === null) return;
     // The shown layout follows the settings back, keeping a change not saved yet.
