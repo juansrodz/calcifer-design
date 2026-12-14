@@ -92,6 +92,14 @@
   user-select: none;
 }
 
+/* In a menu whose items keep the start slot, the heading starts where their labels do. */
+.groupLabel[data-start-slot] {
+  /* The item's padding, the slot's width and the slot's gap. */
+  --menu-group-label-inset: calc(var(--space-3) + 1rem + var(--space-2));
+
+  padding-inline-start: var(--menu-group-label-inset);
+}
+
 /* Forced colours replace the colours the rules above set, so each rule here restores what they erased.
    Last in the file, so no normal-mode rule after it wins the cascade back. */
 @media (forced-colors: active) {

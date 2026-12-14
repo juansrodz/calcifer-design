@@ -180,7 +180,10 @@ export function Menu({
                 <Fragment key={entry.id}>
                   {index > 0 ? <BaseMenu.Separator className={styles.separator} /> : null}
                   <BaseMenu.Group>
-                    <BaseMenu.GroupLabel className={styles.groupLabel}>
+                    <BaseMenu.GroupLabel
+                      className={styles.groupLabel}
+                      data-start-slot={keepsStartSlot ? '' : undefined}
+                    >
                       {entry.label}
                     </BaseMenu.GroupLabel>
                     {entry.items.map((item) => (

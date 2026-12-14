@@ -276,6 +276,26 @@ describe('Menu', () => {
     expect(pin.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     expect(within(pin).getByTestId('pin-icon')).toBeInTheDocument();
     expect(pin.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
+    // The group label lines up with the slotted labels too.
+    expect(screen.getByText('Display')).toHaveAttribute('data-start-slot');
+  });
+
+  it('a group label in a menu with no checked item keeps no start slot', async () => {
+    render(
+      <Menu
+        trigger={<Button variant="secondary">Remote actions</Button>}
+        defaultOpen
+        items={[
+          {
+            id: 'danger-zone',
+            label: 'Danger zone',
+            items: [{ id: 'remove', label: 'Remove from registry', tone: 'danger' }],
+          },
+        ]}
+      />,
+    );
+    await screen.findByRole('group', { name: 'Danger zone' });
+    expect(screen.getByText('Danger zone')).not.toHaveAttribute('data-start-slot');
   });
 
   it('a group is labelled by its label and holds its items', async () => {
