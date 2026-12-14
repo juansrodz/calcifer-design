@@ -56,7 +56,7 @@ export interface GridSettings {
   canSave: boolean;
   /**
    * Applies a change at once and saves it, announcing `success` once saved. A failed save is
-   * undone and announced. Resolves whether it saved; never settles after unmount.
+   * undone and announced. Resolves whether it saved, even when the grid hides or unmounts first.
    */
   update: (updater: SettingsUpdater, announce?: { success?: string }) => Promise<boolean>;
   /** The user changed the query through the grid's controls: the loaded settings leave it be. */
@@ -84,11 +84,6 @@ function callApp(callback: () => void) {
   }
 }
 
-interface SaveWaiter {
-  resolve: (saved: boolean) => void;
-  success: string | undefined;
-}
-
 /**
  * The user's settings for one grid: loaded on mount, applied once unless the user got there first,
  * and saved one change at a time. Settings the grid could not read are never saved over.
@@ -105,7 +100,6 @@ export function useGridSettings<Row extends RowData>(
   // Read by timers and promise callbacks, which outlive the render that made them.
   const statusRef = useRef(status);
   const queueRef = useRef<SettingsQueue | null>(null);
-  const waitersRef = useRef<SaveWaiter[]>([]);
   // The layout the grid shows; set here too when this hook changes it, before the grid renders.
   const layoutRef = useLatest(layout);
   // The layout the saved settings hold once every queued change is in: the next save sends the
@@ -157,8 +151,12 @@ export function useGridSettings<Row extends RowData>(
     const queue = queueRef.current;
     if (queue === null || statusRef.current !== 'ready') return Promise.resolve(false);
     return new Promise((resolve) => {
-      waitersRef.current.push({ resolve, success });
-      setSettings(queue.enqueue(updater));
+      const answer = (saved: boolean) => {
+        if (!saved) announce(optionsRef.current.labels.settingsSaveFailed);
+        else if (success !== undefined) announce(success);
+        resolve(saved);
+      };
+      setSettings(queue.enqueue(updater, answer));
     });
   };
 
@@ -172,25 +170,18 @@ export function useGridSettings<Row extends RowData>(
     if (updater !== null) void enqueue(updater);
   };
 
+  // Runs after the save's own answer, so an app callback that throws cannot leave it waiting.
   const settle = (shown: DataGridSettings, failure: { error: unknown } | null) => {
-    const waiter = waitersRef.current.shift();
     setSettings(shown);
-    if (failure === null) {
-      if (waiter?.success !== undefined) announce(waiter.success);
-      waiter?.resolve(true);
-      return;
-    }
+    if (failure === null) return;
     // The shown layout follows the settings back, keeping a change not saved yet.
-    const { columns, applyLayout, labels, onSettingsError } = optionsRef.current;
+    const { columns, applyLayout, onSettingsError } = optionsRef.current;
     const shownLayout = shown.layout ?? fallbackLayoutRef.current;
     const current = layoutRef.current;
     const restored = rebaseSavedLayout(shownLayout, savedLayoutRef.current, current, columns);
     savedLayoutRef.current = shownLayout;
     const layoutChanged = !isSameSavedLayout(restored, current);
     if (layoutChanged) layoutRef.current = restored;
-    // Answered before the app hears of it, so a callback that throws cannot leave it waiting.
-    announce(labels.settingsSaveFailed);
-    waiter?.resolve(false);
     if (layoutChanged) callApp(() => applyLayout(restored));
     callApp(() => onSettingsError?.(failure.error, 'save'));
   };

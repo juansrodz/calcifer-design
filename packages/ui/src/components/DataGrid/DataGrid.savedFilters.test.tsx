@@ -735,7 +735,7 @@ describe('when the grid is hidden and shown again', () => {
   function createSlowStorage(stored: DataGridSettings) {
     const loads: ((settings: DataGridSettings | null) => void)[] = [];
     const saves: DataGridSettings[] = [];
-    const heldSaves: (() => void)[] = [];
+    const heldSaves: ((outcome: 'saved' | 'failed') => void)[] = [];
     let holdSaves = false;
     const storage: DataGridStorage = {
       load: vi.fn(
@@ -749,8 +749,12 @@ describe('when the grid is hidden and shown again', () => {
           saves.push(settings);
           return Promise.resolve();
         }
-        return new Promise<void>((resolve) => {
-          heldSaves.push(() => {
+        return new Promise<void>((resolve, reject) => {
+          heldSaves.push((outcome) => {
+            if (outcome === 'failed') {
+              reject(new Error('Storage is full'));
+              return;
+            }
             saves.push(settings);
             resolve();
           });
@@ -769,10 +773,10 @@ describe('when the grid is hidden and shown again', () => {
       holdNextSaves: () => {
         holdSaves = true;
       },
-      releaseSaves: async () => {
+      releaseSaves: async (outcome: 'saved' | 'failed' = 'saved') => {
         holdSaves = false;
         await act(async () => {
-          for (const release of heldSaves.splice(0)) release();
+          for (const release of heldSaves.splice(0)) release(outcome);
         });
         await settleLoad();
       },
@@ -844,6 +848,69 @@ describe('when the grid is hidden and shown again', () => {
     expect(storage.load).toHaveBeenCalledTimes(1);
     await releaseSaves();
     expect(storage.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a save in flight when hidden settles with its own outcome, and later saves with theirs', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([lowStock({ layout: savedLayout() }), outOfStock()]);
+    const { storage, saves, answerLoad, holdNextSaves, releaseSaves } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    await answerLoad(0);
+    holdNextSaves();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Fresh');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(storage.save).toHaveBeenCalledTimes(1);
+
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    await releaseSaves();
+    expect(settingsRegion()).toHaveTextContent('Saved filter Fresh.');
+    // The save landed, so the dialog does not come back once storage is read.
+    await answerLoad(1);
+    expect(screen.queryByRole('dialog', { name: 'Save filter' })).toBeNull();
+    const popover = await openSavedFilters(user);
+    await user.click(
+      within(popover).getByRole('button', { name: 'Use Out of stock as my default' }),
+    );
+    await waitFor(() => expect(saves).toHaveLength(2));
+    await waitFor(() =>
+      expect(settingsRegion()).toHaveTextContent('Out of stock is now your default.'),
+    );
+  });
+
+  it('a save that fails after the grid is shown again answers its dialog, not a later save', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([outOfStock()]);
+    const { storage, saves, answerLoad, holdNextSaves, releaseSaves } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    await answerLoad(0);
+    holdNextSaves();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Fresh');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    rerender(hostElement(storage, false));
+    rerender(hostElement(storage, true));
+    await settleLoad();
+    await releaseSaves('failed');
+    expect(settingsRegion()).toHaveTextContent(saveFailedText);
+
+    // The dialog is still open once storage is read, and its next save is answered on its own.
+    await answerLoad(1);
+    const reopened = await screen.findByRole('dialog', { name: 'Save filter' });
+    const saveButton = within(reopened).getByRole('button', { name: 'Save' });
+    expect(saveButton).not.toHaveAttribute('aria-busy', 'true');
+    await user.type(within(reopened).getByRole('textbox', { name: 'Name' }), 'Fresher');
+    await user.click(saveButton);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(saves).toHaveLength(1);
+    expect(saves[0]?.savedFilters.map((savedFilter) => savedFilter.name)).toEqual([
+      'Out of stock',
+      'Fresher',
+    ]);
+    expect(settingsRegion()).toHaveTextContent('Saved filter Fresher.');
   });
 
   it('a layout change waiting to save when hidden is saved once storage is read', async () => {
