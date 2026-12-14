@@ -212,6 +212,37 @@ describe('createSettingsQueue', () => {
     expect(namesOf(saves[1]?.settings ?? emptyDataGridSettings)).toEqual(['autosave', 'flush']);
   });
 
+  it('tells each change whether it saved, before its onSettled', async () => {
+    const { queue, saves, onSettled } = createFixture();
+    const heard: string[] = [];
+    onSettled.mockImplementation((_shown, failure) => {
+      heard.push(failure === null ? 'settled' : 'settled failed');
+    });
+    queue.enqueue(addFilter('first'), (saved) => heard.push(`first ${saved}`));
+    queue.enqueue(addFilter('second'), (saved) => heard.push(`second ${saved}`));
+    saves[0]?.reject(new Error('Storage is full'));
+    await settle();
+    saves[1]?.resolve();
+    await settle();
+    expect(heard).toEqual(['first false', 'settled failed', 'second true', 'settled']);
+  });
+
+  it('still tells each change whether it saved after dispose', async () => {
+    const { queue, saves, onSettled } = createFixture();
+    const first = vi.fn();
+    const second = vi.fn();
+    queue.enqueue(addFilter('first'), first);
+    queue.enqueue(addFilter('second'), second);
+    queue.dispose();
+    saves[0]?.resolve();
+    await settle();
+    saves[1]?.reject(new Error('Storage is full'));
+    await settle();
+    expect(first).toHaveBeenCalledExactlyOnceWith(true);
+    expect(second).toHaveBeenCalledExactlyOnceWith(false);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
   it('sends nothing for a change made after dispose', () => {
     const { queue, send } = createFixture();
     queue.dispose();

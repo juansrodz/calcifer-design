@@ -13,8 +13,11 @@ export interface SettingsQueueOptions {
 export interface SettingsQueue {
   /** Sets the confirmed settings: what storage held when it was loaded. */
   start: (confirmed: DataGridSettings) => void;
-  /** Queues a change and returns the settings to show now: the confirmed ones with every change. */
-  enqueue: (updater: SettingsUpdater) => DataGridSettings;
+  /**
+   * Queues a change and returns the settings to show now: the confirmed ones with every change.
+   * `onSaved` hears whether this change saved, before `onSettled` and even after dispose.
+   */
+  enqueue: (updater: SettingsUpdater, onSaved?: (saved: boolean) => void) => DataGridSettings;
   /**
    * After this, `onSettled` is never called and `enqueue` does nothing; saves already queued still
    * send, in order, so a change made just before is not lost.
@@ -30,26 +33,26 @@ export interface SettingsQueue {
  */
 export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): SettingsQueue {
   let confirmed = emptyDataGridSettings;
-  const queued: SettingsUpdater[] = [];
+  const queued: { updater: SettingsUpdater; onSaved?: (saved: boolean) => void }[] = [];
   let isSending = false;
   let isDisposed = false;
   let idleWaiters: (() => void)[] = [];
 
-  const shown = () => queued.reduce((settings, updater) => updater(settings), confirmed);
+  const shown = () => queued.reduce((settings, change) => change.updater(settings), confirmed);
 
   const sendNext = () => {
-    const updater = queued[0];
-    if (updater === undefined && !isSending) {
+    const change = queued[0];
+    if (change === undefined && !isSending) {
       const waiters = idleWaiters;
       idleWaiters = [];
       for (const resolveIdle of waiters) resolveIdle();
     }
-    if (updater === undefined || isSending) return;
+    if (change === undefined || isSending) return;
     isSending = true;
     let sent: DataGridSettings;
     let saving: Promise<void>;
     try {
-      sent = updater(confirmed);
+      sent = change.updater(confirmed);
       saving = send(sent);
     } catch (error) {
       sent = confirmed;
@@ -60,6 +63,7 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
       isSending = false;
       if (failure === null) confirmed = sent;
       try {
+        change.onSaved?.(failure === null);
         if (!isDisposed) onSettled(shown(), failure);
       } finally {
         sendNext();
@@ -75,9 +79,9 @@ export function createSettingsQueue({ send, onSettled }: SettingsQueueOptions): 
     start: (settings) => {
       confirmed = settings;
     },
-    enqueue: (updater) => {
+    enqueue: (updater, onSaved) => {
       if (isDisposed) return confirmed;
-      queued.push(updater);
+      queued.push({ updater, onSaved });
       sendNext();
       return shown();
     },
