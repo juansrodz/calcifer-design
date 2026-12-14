@@ -1,5 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
+import { CheckIcon } from '../../icons/CheckIcon';
 import { hasContent } from '../../utils/hasContent';
 import { usePortalContainer } from '../ThemeScope/PortalContainerContext';
 import popupStyles from '../../styles/popup.module.css';
@@ -31,6 +32,31 @@ export interface MenuItem {
   disabled?: boolean;
   /** Draws a hairline above this item, separating the group below from the one above. */
   separatorBefore?: boolean;
+  /**
+   * `'danger'` marks an item that destroys something: its text is danger-coloured and its highlight
+   * danger-tinted. Absent or `'neutral'`, the item is as it is without the prop.
+   */
+  tone?: 'neutral' | 'danger';
+  /**
+   * Makes the item a checkbox (`role="menuitemcheckbox"`), ticked while `true`. The menu keeps no
+   * state: pass the current value and change it in `onSelect`; choosing the item closes the menu.
+   * The tick takes the start slot, left empty at the same width while `false`, and `startIcon` is
+   * not drawn on such an item. With any checked item in the menu, every item keeps the start slot,
+   * so labels line up.
+   */
+  checked?: boolean;
+}
+
+/**
+ * Items under a small label, as one labelled group. A group that follows other entries has a
+ * hairline above it.
+ */
+export interface MenuGroup {
+  /** Stable across renders; used as the React key. */
+  id: string;
+  /** The group's visible heading, and its accessible name. */
+  label: string;
+  items: MenuItem[];
 }
 
 export interface MenuProps {
@@ -39,7 +65,7 @@ export interface MenuProps {
    * that produces a native `<button>`, and the popup takes its accessible name from it.
    */
   trigger: ReactElement;
-  items: MenuItem[];
+  items: Array<MenuItem | MenuGroup>;
   side?: PopupSide;
   align?: PopupAlign;
   /** Gap between the trigger and the popup, in pixels. */
@@ -56,6 +82,75 @@ export interface MenuProps {
   onOpenChange?: (open: boolean, eventDetails: unknown) => void;
 }
 
+function isGroup(entry: MenuItem | MenuGroup): entry is MenuGroup {
+  return 'items' in entry;
+}
+
+function isCheckItem(item: MenuItem): item is MenuItem & { checked: boolean } {
+  return item.checked !== undefined;
+}
+
+/** Any checkbox item, groups included: then every item keeps the start slot. */
+function hasCheckItem(entries: Array<MenuItem | MenuGroup>): boolean {
+  return entries.some((entry) =>
+    isGroup(entry) ? entry.items.some(isCheckItem) : isCheckItem(entry),
+  );
+}
+
+function MenuEntry({ item, keepsStartSlot }: { item: MenuItem; keepsStartSlot: boolean }) {
+  const tone = item.tone === 'danger' ? 'danger' : undefined;
+  const separator =
+    item.separatorBefore === true ? <BaseMenu.Separator className={styles.separator} /> : null;
+  if (isCheckItem(item)) {
+    return (
+      <>
+        {separator}
+        <BaseMenu.CheckboxItem
+          className={styles.item}
+          data-tone={tone}
+          checked={item.checked}
+          closeOnClick
+          disabled={item.disabled}
+          onClick={item.onSelect}
+          label={item.label}
+        >
+          <span className={styles.checkSlot} aria-hidden="true">
+            {item.checked ? <CheckIcon /> : null}
+          </span>
+          {item.label}
+        </BaseMenu.CheckboxItem>
+      </>
+    );
+  }
+  let startSlot: ReactNode = null;
+  if (hasContent(item.startIcon)) {
+    startSlot = (
+      <span className={styles.startIcon} aria-hidden="true">
+        {item.startIcon}
+      </span>
+    );
+  } else if (keepsStartSlot) {
+    startSlot = <span className={styles.checkSlot} aria-hidden="true" />;
+  }
+  return (
+    <>
+      {separator}
+      <BaseMenu.Item
+        className={styles.item}
+        data-tone={tone}
+        disabled={item.disabled}
+        onClick={item.onSelect}
+        // Typeahead reads the item's text otherwise, and the slot's (an avatar's
+        // initials) comes first.
+        label={item.label}
+      >
+        {startSlot}
+        {item.label}
+      </BaseMenu.Item>
+    </>
+  );
+}
+
 export function Menu({
   trigger,
   items,
@@ -68,6 +163,7 @@ export function Menu({
   onOpenChange,
 }: MenuProps) {
   const container = usePortalContainer();
+  const keepsStartSlot = hasCheckItem(items);
   return (
     <BaseMenu.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal={modal}>
       <BaseMenu.Trigger render={trigger} />
@@ -79,28 +175,26 @@ export function Menu({
           sideOffset={sideOffset}
         >
           <BaseMenu.Popup className={popupStyles.surface} data-popup="menu">
-            {items.map((item) => (
-              <Fragment key={item.id}>
-                {item.separatorBefore === true ? (
-                  <BaseMenu.Separator className={styles.separator} />
-                ) : null}
-                <BaseMenu.Item
-                  className={styles.item}
-                  disabled={item.disabled}
-                  onClick={item.onSelect}
-                  // Typeahead reads the item's text otherwise, and the slot's (an avatar's
-                  // initials) comes first.
-                  label={item.label}
-                >
-                  {hasContent(item.startIcon) ? (
-                    <span className={styles.startIcon} aria-hidden="true">
-                      {item.startIcon}
-                    </span>
-                  ) : null}
-                  {item.label}
-                </BaseMenu.Item>
-              </Fragment>
-            ))}
+            {items.map((entry, index) =>
+              isGroup(entry) ? (
+                <Fragment key={entry.id}>
+                  {index > 0 ? <BaseMenu.Separator className={styles.separator} /> : null}
+                  <BaseMenu.Group>
+                    <BaseMenu.GroupLabel
+                      className={styles.groupLabel}
+                      data-start-slot={keepsStartSlot ? '' : undefined}
+                    >
+                      {entry.label}
+                    </BaseMenu.GroupLabel>
+                    {entry.items.map((item) => (
+                      <MenuEntry key={item.id} item={item} keepsStartSlot={keepsStartSlot} />
+                    ))}
+                  </BaseMenu.Group>
+                </Fragment>
+              ) : (
+                <MenuEntry key={entry.id} item={entry} keepsStartSlot={keepsStartSlot} />
+              ),
+            )}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

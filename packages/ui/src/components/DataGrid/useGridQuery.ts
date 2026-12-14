@@ -22,6 +22,8 @@ export interface UseGridQueryOptions<Row extends RowData> {
    * the query is the grid's own.
    */
   onQueryChange?: (query: DataGridQuery) => void;
+  /** One of the setters changed the query; `replaceQuery` does not count. */
+  onUserChange?: () => void;
 }
 
 /**
@@ -44,6 +46,8 @@ export interface GridQuery {
   setSearch: (term: string) => void;
   /** Removes every filter and the search; keeps the sort and the match mode. */
   clearFilters: () => void;
+  /** Puts a whole query in place, as saved settings do; it reports like a setter. */
+  replaceQuery: (query: DataGridQuery) => void;
 }
 
 /**
@@ -58,6 +62,7 @@ export function useGridQuery<Row extends RowData>({
   query,
   onChange,
   onQueryChange,
+  onUserChange,
 }: UseGridQueryOptions<Row>): GridQuery {
   // The app's query when `query` is given, else the grid's own. It is kept while its contents
   // hold, so that a query object made afresh on every render, as an inline `query` is, does not
@@ -92,11 +97,12 @@ export function useGridQuery<Row extends RowData>({
   // strip closes, then both apply; built on this render's query, the second would undo the first.
   const latestQueryRef = useLatest(shownQuery);
 
-  const update = (change: Partial<DataGridQuery>) => {
+  const update = (change: Partial<DataGridQuery>, byUser = true) => {
     const latestQuery = latestQueryRef.current;
     const nextQuery = normaliseQuery({ ...latestQuery, ...change }, columns);
     if (isSameQuery(nextQuery, latestQuery)) return;
     latestQueryRef.current = nextQuery;
+    if (byUser) onUserChange?.();
     // A controlled query changes when the app passes the new one.
     if (query === undefined) {
       setShownQuery(nextQuery);
@@ -119,5 +125,6 @@ export function useGridQuery<Row extends RowData>({
     setMatchMode: (matchMode) => update({ matchMode }),
     setSearch: (term) => update({ search: term }),
     clearFilters: () => update({ filters: {}, search: '' }),
+    replaceQuery: (nextQuery) => update(nextQuery, false),
   };
 }

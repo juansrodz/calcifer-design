@@ -47,7 +47,7 @@ export type { PopoverProps, PopupSide, PopupAlign } from './components/Popover/P
 export { Dialog } from './components/Dialog/Dialog';
 export type { DialogProps, DialogVariant, SheetSide } from './components/Dialog/Dialog';
 export { Menu } from './components/Menu/Menu';
-export type { MenuProps, MenuItem } from './components/Menu/Menu';
+export type { MenuProps, MenuItem, MenuGroup } from './components/Menu/Menu';
 export { Tooltip } from './components/Tooltip/Tooltip';
 export type { TooltipProps } from './components/Tooltip/Tooltip';
 export { TooltipProvider, TOOLTIP_DELAY } from './components/Tooltip/TooltipProvider';
@@ -132,6 +132,8 @@ export type {
   DataGridFilterOption,
 } from './components/DataGrid/columns';
 export { dataGridSearchPattern } from './components/DataGrid/query';
+export { createBrowserGridStorage } from './components/DataGrid/browserGridStorage';
+export type { BrowserGridStorageOptions } from './components/DataGrid/browserGridStorage';
 export type {
   DataGridProps,
   DataGridQuery,
@@ -140,6 +142,13 @@ export type {
   DataGridMode,
   DataGridRowEvent,
   DataGridColumnLayout,
+  DataGridStorage,
+  DataGridSettings,
+  DataGridSavedFilter,
+  DataGridSavedLayout,
+  DataGridSnapshot,
+  DataGridMenuItem,
+  DataGridExportRequest,
 } from './components/DataGrid/types';
 export type { DataGridLabels } from './components/DataGrid/labels';
 export { ThemeScope } from './components/ThemeScope/ThemeScope';

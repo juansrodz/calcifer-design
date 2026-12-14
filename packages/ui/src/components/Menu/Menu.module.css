@@ -1,5 +1,5 @@
-/* Menu adds only the item row and the separator; the popup surface, the viewport clamp and the
-   entry transition are the shared skin in `src/styles/popup.module.css`, under
+/* Menu adds only the item row, the separator and the group label; the popup surface, the viewport
+   clamp and the entry transition are the shared skin in `src/styles/popup.module.css`, under
    `data-popup='menu'`. */
 .item {
   display: flex;
@@ -19,6 +19,20 @@
 .item[data-highlighted] {
   background: var(--color-surface-2);
   color: var(--color-text);
+}
+
+/* A danger item: the danger text colour, and a danger tint for the highlight. Not on a disabled
+   item, which keeps the disabled colour. Not under forced colours either, where the highlighted
+   item is filled with the system colours below and the tint would sit on top of them. */
+@media not (forced-colors: active) {
+  .item[data-tone='danger']:not([data-disabled]) {
+    color: var(--color-danger);
+  }
+
+  .item[data-tone='danger'][data-highlighted]:not([data-disabled]) {
+    background: var(--color-danger-surface);
+    color: var(--color-danger);
+  }
 }
 
 .item[data-disabled] {
@@ -41,6 +55,21 @@
   height: 1rem;
 }
 
+/* The tick's slot on a checkbox item, and an empty one on every other item of a menu that has one:
+   as wide as the tick, so labels line up. The tick takes the item's text colour. */
+.checkSlot {
+  display: inline-flex;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: var(--space-2);
+}
+
+.checkSlot > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 /* A disabled item's icon takes its label's colour, not the slot's muted one: the subtle token here,
    and `GrayText` under forced colours. */
 .item[data-disabled] .startIcon {
@@ -51,6 +80,24 @@
   height: 1px;
   margin-block: var(--space-1);
   background: var(--color-border);
+}
+
+/* A group's heading. A plain, unfocusable line above its items. */
+.groupLabel {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-heading);
+  user-select: none;
+}
+
+/* In a menu whose items keep the start slot, the heading starts where their labels do. */
+.groupLabel[data-start-slot] {
+  /* The item's padding, the slot's width and the slot's gap. */
+  --menu-group-label-inset: calc(var(--space-3) + 1rem + var(--space-2));
+
+  padding-inline-start: var(--menu-group-label-inset);
 }
 
 /* Forced colours replace the colours the rules above set, so each rule here restores what they erased.

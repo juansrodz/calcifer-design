@@ -13,9 +13,11 @@ import {
   type ReactNode,
 } from 'react';
 import { LiveRegion } from '../LiveRegion/LiveRegion';
+import type { MenuItem } from '../Menu/Menu';
 import { defaultPinnedColumnWidth, maxColumnWidth, minColumnWidth } from './columnLayout';
 import { dataGridFeatures, textValueOf, type DataGridColumnDef } from './columns';
 import { columnPlacementsOf, pinnedColumnsWidthOf } from './columnStyle';
+import { columnHasText, dataGridCsv, downloadCsv } from './csv';
 import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
@@ -29,9 +31,18 @@ import {
 } from './GridStateRows';
 import { resolveDataGridLabels } from './labels';
 import { createQueryMatcher, isSameQuery } from './query';
-import type { DataGridProps, DataGridQuery, DataGridRowEvent } from './types';
+import { defaultSavedLayoutOf, isSameSavedLayout, savedLayoutOf } from './settings';
+import type {
+  DataGridDensity,
+  DataGridProps,
+  DataGridQuery,
+  DataGridRowEvent,
+  DataGridSnapshot,
+} from './types';
 import { useGridEntries, type GridEntry } from './useGridEntries';
+import { useGridSettings, type GridSettings } from './useGridSettings';
 import { useGridHighlight } from './useGridHighlight';
+import { useGridMoreMenu } from './useGridMoreMenu';
 import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
 import { useGridQuery } from './useGridQuery';
@@ -39,6 +50,7 @@ import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
 import { useLoadMore } from './useLoadMore';
 import { useResultAnnouncement, type ResultAnnouncement } from './useResultAnnouncement';
+import { useSavedFilters, type SavedFilters } from './useSavedFilters';
 import { useRowExpansion } from './useRowExpansion';
 import { useRowSelection, type RowSelection } from './useRowSelection';
 
@@ -80,6 +92,7 @@ function formatCellValue(value: unknown): string {
 }
 
 export function DataGrid<Row extends RowData>({
+  gridId,
   heading,
   headingLevel = 2,
   rows,
@@ -133,6 +146,11 @@ export function DataGrid<Row extends RowData>({
   expandedRowIds,
   defaultExpandedRowIds,
   onExpandedRowIdsChange,
+  storage,
+  onSettingsError,
+  moreMenuItems,
+  enableExport = false,
+  onExport,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -164,8 +182,10 @@ export function DataGrid<Row extends RowData>({
     initialSorting,
     query,
     onQueryChange,
-    // Called from event handlers and layout effects only, after everything below exists.
+    onUserChange: () => gridSettings.noteUserQueryChange(),
+    // Called from handlers, layout effects and the settings load, after everything below exists.
     onChange: (nextQuery, previousQuery) => {
+      savedFilters.noteQueryChange(nextQuery);
       // Rows that move under the selection would make it hard to see what it covers.
       selection.clear();
       // A sort reorders the rows but finds no others, so only the search and the filters say how
@@ -246,7 +266,55 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
-  const columnLayout = useColumnLayout({ columns, initialColumnLayout, onColumnLayoutChange });
+  // Called from event handlers only, after the settings below exist.
+  const noteUserLayoutChange = () => gridSettings.noteUserLayoutChange();
+  const columnLayout = useColumnLayout({
+    columns,
+    initialColumnLayout,
+    onColumnLayoutChange,
+    onUserChange: noteUserLayoutChange,
+  });
+  // The user's density, or saved settings', over the `density` prop; `null` follows the prop.
+  const [chosenDensity, setChosenDensity] = useState<DataGridDensity | null>(null);
+  const shownDensity = chosenDensity ?? density;
+  const shownLayout = savedLayoutOf(columnLayout.layout, shownDensity);
+  const chooseDensity = (nextDensity: DataGridDensity) => {
+    setChosenDensity(nextDensity);
+    noteUserLayoutChange();
+  };
+  // Typed explicitly: the layout handler above refers to it before it is declared.
+  const gridSettings: GridSettings = useGridSettings({
+    gridId,
+    storage,
+    columns,
+    defaultDensity: density,
+    layout: shownLayout,
+    canApplyDefaultFilter: initialQuery === undefined && queryEnabled,
+    labels: resolvedLabels,
+    onSettingsError,
+    announceInDialog: (message) => savedFilters.announceInDialog(message),
+    applyLayout: (savedLayout) => {
+      // The density first: replacing the layout calls the app, which may throw.
+      setChosenDensity((current) =>
+        (current ?? density) === savedLayout.density ? current : savedLayout.density,
+      );
+      columnLayout.replaceLayout(savedLayout);
+    },
+    onSavedFilterApplied: (savedFilter) => savedFilters.markApplied(savedFilter),
+    applyQuery: gridQuery.replaceQuery,
+    clearLayout: () => {
+      columnLayout.replaceLayout({});
+      setChosenDensity(null);
+    },
+  });
+  // Typed explicitly: the handlers above refer to it before it is declared.
+  const savedFilters: SavedFilters = useSavedFilters({
+    gridSettings,
+    queryEnabled,
+    query: gridQuery.query,
+    layout: shownLayout,
+    labels: resolvedLabels,
+  });
 
   const table = useTable({
     features: dataGridFeatures,
@@ -327,7 +395,7 @@ export function DataGrid<Row extends RowData>({
   else if (entries.length === 0 && !showsLoadError) {
     stateKind = gridQuery.activeCount > 0 ? 'filteredEmpty' : 'empty';
   }
-  const rowHeight = estimatedRowHeight[density];
+  const rowHeight = estimatedRowHeight[shownDensity];
   const rowsPerViewport = Math.max(1, Math.floor((viewportHeight - headerHeight) / rowHeight));
   const rowsClickable = Boolean(onRowClick || highlightOnClick);
 
@@ -562,7 +630,7 @@ export function DataGrid<Row extends RowData>({
         entryIndex={virtualItem.index}
         firstEntryRow={headRowCount}
         measureRef={virtualizer.measureElement}
-        density={density}
+        density={shownDensity}
         columnPlacements={columnPlacements}
         columnOffset={columnOffset}
         highlighted={highlightedId === row.id}
@@ -653,6 +721,78 @@ export function DataGrid<Row extends RowData>({
       clearFiltersButton = { label: resolvedLabels.clearFilters, onClick: gridQuery.clearFilters };
     }
   }
+  /** The rows the app's items and the export act on, with the query and layout they show in. */
+  const snapshotOf = (): DataGridSnapshot<Row> => {
+    const { selectedIds } = selection;
+    const chosenRows = tableRows.filter((row) =>
+      selectedIds.size > 0 ? selectedIds.has(row.id) : row.id === highlightedId,
+    );
+    return {
+      rows: chosenRows.map((row) => row.original),
+      rowIds: chosenRows.map((row) => row.id),
+      query: gridQuery.query,
+      // A copy of its own, so an app that changes it changes nothing in the grid.
+      layout: savedLayoutOf(columnLayout.layout, shownDensity),
+      refresh: () => onRefresh?.(),
+    };
+  };
+  // In server mode the app exports, so without its handler there is nothing to offer.
+  const exportEnabled = enableExport && (!serverMode || onExport !== undefined);
+  const hasMoreMenu = storage !== undefined || exportEnabled || (moreMenuItems?.length ?? 0) > 0;
+  const leafColumnDefs = leafColumns.map((column) => column.columnDef as DataGridColumnDef<Row>);
+  /** Client mode downloads the selected rows, else the matching rows; server mode asks the app. */
+  const exportRows = () => {
+    const { selectedIds } = selection;
+    if (serverMode) {
+      onExport?.({
+        query: gridQuery.query,
+        selectedRowIds: [...selectedIds],
+        columns: leafColumns.map((column) => column.id),
+      });
+      return;
+    }
+    const exportedRows =
+      selectedIds.size > 0 ? tableRows.filter((row) => selectedIds.has(row.id)) : tableRows;
+    downloadCsv(
+      `${gridId}.csv`,
+      dataGridCsv(
+        exportedRows.map((row) => row.original),
+        leafColumnDefs,
+      ),
+    );
+  };
+  const gridMenuItems: MenuItem[] = [];
+  if (savedFilters.menuItem) gridMenuItems.push(savedFilters.menuItem);
+  gridMenuItems.push(
+    {
+      id: 'compact-rows',
+      label: resolvedLabels.compactRows,
+      checked: shownDensity === 'compact',
+      onSelect: () => chooseDensity(shownDensity === 'compact' ? 'comfortable' : 'compact'),
+    },
+    {
+      id: 'reset-layout',
+      label: resolvedLabels.resetLayout,
+      disabled: isSameSavedLayout(shownLayout, defaultSavedLayoutOf(columns, density)),
+      onSelect: gridSettings.resetLayout,
+    },
+  );
+  if (exportEnabled) {
+    gridMenuItems.push({
+      id: 'export',
+      label: resolvedLabels.export,
+      // With no column that has text there is nothing to put in a file.
+      disabled: !leafColumnDefs.some(columnHasText),
+      onSelect: exportRows,
+    });
+  }
+  const moreMenu = useGridMoreMenu({
+    enabled: hasMoreMenu,
+    label: resolvedLabels.more,
+    gridItems: gridMenuItems,
+    appItems: moreMenuItems ?? [],
+    takeSnapshot: snapshotOf,
+  });
   let rowCountText = resolvedLabels.rowCount(rows.length);
   if (serverMode && totalRowCount !== undefined) {
     rowCountText = resolvedLabels.loadedRowCount(rows.length, totalRowCount);
@@ -707,8 +847,12 @@ export function DataGrid<Row extends RowData>({
         matchAllLabel={resolvedLabels.matchAll}
         matchAnyLabel={resolvedLabels.matchAny}
         columnsPopover={columnControls.columnsPopover}
+        moreMenu={moreMenu}
+        savedFilters={savedFilters.popover}
+        saveFilterDialog={savedFilters.dialog}
       />
       <LiveRegion message={stateLabel || resultAnnouncement.text} politeness="polite" />
+      {hasMoreMenu ? <LiveRegion message={gridSettings.announcement} politeness="polite" /> : null}
       <div
         ref={scrollRef}
         className={fill ? `${styles.scroll} ${styles.scrollFill}` : styles.scroll}
@@ -725,7 +869,7 @@ export function DataGrid<Row extends RowData>({
           aria-colcount={Math.max(columnCount, 1)}
           aria-multiselectable={selecting || undefined}
           aria-busy={loading || undefined}
-          data-density={density}
+          data-density={shownDensity}
           // The columns set the table's size and the room pinned columns leave at its ends.
           data-max-content={allColumnsFixed ? '' : undefined}
           data-select-column={selecting ? '' : undefined}

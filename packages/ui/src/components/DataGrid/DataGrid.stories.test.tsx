@@ -1,8 +1,8 @@
 import { composeStories } from '@storybook/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { axe } from '../../../test/axe';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axe, axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
 import * as stories from './DataGrid.stories';
 import { makeInventoryRows } from './fixtures';
@@ -16,6 +16,10 @@ const {
   FiltersOff,
   ResultAnnouncement,
   PinnedColumns,
+  SavedFilters,
+  MoreMenu,
+  Export: ExportGrid,
+  ServerSaving,
 } = composedStories;
 
 /** The text of one column's cell in each rendered body row, top to bottom. */
@@ -58,6 +62,175 @@ describe('DataGrid stories', () => {
       ]),
     );
   });
+
+  // The saving stories, each one in the axe check above.
+  it('composes the saving stories', () => {
+    expect(Object.keys(composedStories)).toEqual(
+      expect.arrayContaining(['SavedFilters', 'MoreMenu', 'Export', 'ServerSaving']),
+    );
+  });
+
+  it('the saved filters story opens on its default filter and applies the other, layout and all', async () => {
+    const user = userEvent.setup();
+    render(<SavedFilters />);
+    const savedFiltersButton = await screen.findByRole('button', { name: 'Saved filters' });
+    // Low stock is the default, so it is applied once the stored settings have loaded.
+    await waitFor(() => {
+      const statuses = textOfEachRow('Status');
+      expect(statuses.length).toBeGreaterThan(0);
+      expect(statuses.every((status) => status === 'low')).toBe(true);
+    });
+
+    await user.click(savedFiltersButton);
+    const popover = await screen.findByRole('dialog', { name: 'Saved filters' });
+    expect(within(popover).getByRole('button', { name: 'Low stock' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(within(popover).getByText('Default')).toBeInTheDocument();
+    expect(await axeDocument()).toHaveNoViolations();
+
+    // Packaging boxes keeps its own query and hides Location and Updated.
+    await user.click(within(popover).getByRole('button', { name: 'Packaging boxes' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('columnheader', { name: /Location/ })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('columnheader', { name: /Updated/ })).not.toBeInTheDocument();
+    expect(new Set(textOfEachRow('Category'))).toEqual(new Set(['Packaging']));
+    expect(textOfEachRow('Name').every((name) => name.toLowerCase().includes('box'))).toBe(true);
+  });
+
+  it('the saved filters story warns when a name is already saved', async () => {
+    const user = userEvent.setup();
+    render(<SavedFilters />);
+    await screen.findByRole('button', { name: 'Saved filters' });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Save current filter…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save filter' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(nameField, 'low STOCK');
+
+    const warning = 'A saved filter named “Low stock” exists. Saving replaces it.';
+    expect(nameField).toHaveAccessibleDescription(warning);
+    expect(within(dialog).getByRole('status')).toHaveTextContent(warning);
+    expect(await axeDocument()).toHaveNoViolations();
+  });
+
+  it('the more menu story groups its items, marks the dangerous one and tells the app what is selected', async () => {
+    const user = userEvent.setup();
+    render(<MoreMenu />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Reset layout', 'Copy SKUs', 'Mark for reorder', 'Delete rows']);
+    expect(
+      within(menu).getByRole('menuitemcheckbox', { name: 'Compact rows' }),
+    ).toBeInTheDocument();
+    const group = within(menu).getByRole('group', { name: 'Selected rows' });
+    expect(within(group).getByRole('menuitem', { name: 'Delete rows' })).toHaveAttribute(
+      'data-tone',
+      'danger',
+    );
+    expect(await axeDocument()).toHaveNoViolations();
+
+    await user.click(within(menu).getByRole('menuitem', { name: 'Copy SKUs' }));
+    expect(
+      within(screen.getByRole('log', { name: 'Menu log' })).getByText('Copied SKU-1001, SKU-1002.'),
+    ).toBeInTheDocument();
+  });
+
+  it("the more menu story's selection items wait for a selection", async () => {
+    const user = userEvent.setup();
+    render(<MoreMenu />);
+    // The two preselected rows come off; the items that need rows disable.
+    for (const checkbox of screen.getAllByRole('checkbox', { checked: true })) {
+      await user.click(checkbox);
+    }
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const menu = await screen.findByRole('menu');
+    for (const name of ['Copy SKUs', 'Mark for reorder', 'Delete rows']) {
+      expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
+  it('the export story downloads a CSV whose negative numbers cannot run as formulas', async () => {
+    const user = userEvent.setup();
+    const blobs: Blob[] = [];
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = (blob: Blob) => {
+      blobs.push(blob);
+      return `blob:story-export-${blobs.length}`;
+    };
+    URL.revokeObjectURL = () => undefined;
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function recordClick(this: HTMLAnchorElement) {
+        expect(this.download).toBe('inventory-export-story.csv');
+      });
+    try {
+      render(<ExportGrid />);
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Export' }));
+
+      expect(click).toHaveBeenCalledTimes(1);
+      const bytes = new Uint8Array(await (blobs[0] as Blob).arrayBuffer());
+      const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+      const lines = text.replace('\uFEFF', '').split('\r\n');
+      expect(text.startsWith('\uFEFF')).toBe(true);
+      expect(lines[0]).toBe('SKU,Name,Category,Quantity,Over reorder level,Notes');
+      // The first row holds 5 and reorders at 10, so it is 5 short: the minus is guarded.
+      expect(lines[1]).toBe("SKU-1000,Hex bolt M6,Fasteners,5,'-5,");
+      expect(lines).toHaveLength(240 + 2);
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it('the server saving story hands its export to the app, and undoes the third save', async () => {
+    // The story's storage answers after 300 ms of real time: room for a loaded machine.
+    const storageWait = { timeout: 5000 };
+    const user = userEvent.setup();
+    render(<ServerSaving />);
+    const log = screen.getByRole('log', { name: 'Settings and export log' });
+    const moreButton = screen.getByRole('button', { name: 'More' });
+
+    await user.click(moreButton);
+    await user.click(await screen.findByRole('menuitem', { name: 'Export' }, storageWait));
+    expect(
+      await within(log).findByText(/^Export asked for 0 selected rows, 7 columns/, {}, storageWait),
+    ).toBeInTheDocument();
+
+    for (const name of ['First', 'Second', 'Third']) {
+      await user.click(moreButton);
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Save current filter…' }, storageWait),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Save filter' }, storageWait);
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), name);
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      if (name === 'Third') break;
+      await waitFor(
+        () => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        storageWait,
+      );
+    }
+
+    // The third save is refused: the app hears of it and the dialog stays open.
+    expect(
+      await within(log).findByText(
+        'Could not save the settings: Save 3 was refused.',
+        {},
+        storageWait,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
+  }, 30000);
 
   it('the pinned columns story shows the unit cost as money', () => {
     render(<PinnedColumns />);

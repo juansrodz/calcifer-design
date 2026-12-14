@@ -536,6 +536,31 @@ const expectations: ReadonlyArray<Expectation> = [
     contains: [' background: CanvasText;'],
     lacks: [],
   },
+  // The danger rules sit only in the `not (forced-colors: active)` block: anywhere else they would
+  // override the forced `Highlight` fill and `HighlightText` ink.
+  {
+    file: 'components/Menu/Menu.module.css',
+    rule: /^@media not \(forced-colors: active\) \{\n([\s\S]*?)^\}/m,
+    contains: [
+      "  .item[data-tone='danger']:not([data-disabled]) {",
+      '    color: var(--color-danger);',
+      "  .item[data-tone='danger'][data-highlighted]:not([data-disabled]) {",
+      '    background: var(--color-danger-surface);',
+    ],
+    lacks: [],
+  },
+  {
+    file: 'components/Menu/Menu.module.css',
+    rule: /^([\s\S]*?)^@media not \(forced-colors: active\) \{/m,
+    contains: [],
+    lacks: ['data-tone'],
+  },
+  {
+    file: 'components/Menu/Menu.module.css',
+    rule: /^@media not \(forced-colors: active\) \{[\s\S]*?^\}\n([\s\S]*)/m,
+    contains: [],
+    lacks: ['data-tone'],
+  },
   // A disabled option reads as a disabled control does under forced colours: `GrayText`, its content
   // not dimmed (`opacity: 1`). The 0.45 dim left its text at 3.4:1 in High Contrast White, in the
   // enabled options' ink. The chosen one's check mark inherits the `GrayText`: its accent token was

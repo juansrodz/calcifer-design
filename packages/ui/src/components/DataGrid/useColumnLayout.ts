@@ -16,6 +16,8 @@ export interface UseColumnLayoutOptions<Row extends RowData> {
   /** Read once, on mount. */
   initialColumnLayout?: Partial<DataGridColumnLayout>;
   onColumnLayoutChange?: (layout: DataGridColumnLayout) => void;
+  /** A setter changed the layout, a change in progress included; `replaceLayout` does not count. */
+  onUserChange?: () => void;
 }
 
 /** The slices of TanStack's state the layout feeds. */
@@ -39,6 +41,8 @@ export interface ColumnLayout {
   moveColumn: (columnId: string, overColumnId: string) => void;
   /** Hides or shows the columns; a column that cannot be hidden stays shown. */
   setHidden: (columnIds: string[], hidden: boolean) => void;
+  /** Puts a whole layout in place, as saved settings do; it reports like a setter. */
+  replaceLayout: (layout: Partial<DataGridColumnLayout>) => void;
 }
 
 /**
@@ -54,6 +58,7 @@ export function useColumnLayout<Row extends RowData>({
   columns,
   initialColumnLayout,
   onColumnLayoutChange,
+  onUserChange,
 }: UseColumnLayoutOptions<Row>): ColumnLayout {
   const [heldLayout, setHeldLayout] = useState(() =>
     normaliseColumnLayout(initialColumnLayout, columns),
@@ -69,13 +74,15 @@ export function useColumnLayout<Row extends RowData>({
   // they call and normalise against is read at the time, not closed over.
   const columnsRef = useLatest(columns);
   const onColumnLayoutChangeRef = useLatest(onColumnLayoutChange);
+  const onUserChangeRef = useLatest(onUserChange);
 
-  const update = (change: Partial<DataGridColumnLayout>, report: boolean) => {
+  const update = (change: Partial<DataGridColumnLayout>, report: boolean, byUser = true) => {
     const latestLayout = latestLayoutRef.current;
     const nextLayout = normaliseColumnLayout({ ...latestLayout, ...change }, columnsRef.current);
     if (!isSameColumnLayout(nextLayout, latestLayout)) {
       latestLayoutRef.current = nextLayout;
       setHeldLayout(nextLayout);
+      if (byUser) onUserChangeRef.current?.();
     }
     if (report && !isSameColumnLayout(nextLayout, reportedLayoutRef.current)) {
       reportedLayoutRef.current = nextLayout;
@@ -119,6 +126,9 @@ export function useColumnLayout<Row extends RowData>({
         else hiddenIds.delete(columnId);
       }
       update({ hidden: [...hiddenIds] }, true);
+    },
+    replaceLayout: (nextLayout) => {
+      update({ order: [], widths: {}, hidden: [], ...nextLayout }, true, false);
     },
   };
 }

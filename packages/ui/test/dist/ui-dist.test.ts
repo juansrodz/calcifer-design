@@ -196,6 +196,7 @@ describe('@calcifer-design/ui dist', () => {
       'DataGrid',
       'createDataGridColumnHelper',
       'dataGridSearchPattern',
+      'createBrowserGridStorage',
       'ThemeScope',
       'usePortalContainer',
       'SearchField',
@@ -353,6 +354,36 @@ describe('@calcifer-design/ui dist', () => {
     );
     expect(typeExports?.[1]?.split(',').map((name) => name.trim())).toContain(
       'DataGridColumnLayout',
+    );
+  });
+
+  // The storage, snapshot, menu and export types are type exports only: an app that builds its
+  // own storage adapter or menu items names them, and `MenuGroup` goes with `Menu`.
+  it('declares the DataGrid saving types and the Menu group type', async () => {
+    const declarations = await readFile(path.join(distRoot, 'index.d.ts'), 'utf8');
+    const gridTypeExports = declarations.match(
+      /export type \{([^}]*)\} from '\.\/components\/DataGrid\/types\.js';/,
+    );
+    expect(gridTypeExports?.[1]?.split(',').map((name) => name.trim())).toEqual(
+      expect.arrayContaining([
+        'DataGridStorage',
+        'DataGridSettings',
+        'DataGridSavedFilter',
+        'DataGridSavedLayout',
+        'DataGridSnapshot',
+        'DataGridMenuItem',
+        'DataGridExportRequest',
+      ]),
+    );
+    const menuTypeExports = declarations.match(
+      /export type \{([^}]*)\} from '\.\/components\/Menu\/Menu\.js';/,
+    );
+    expect(menuTypeExports?.[1]?.split(',').map((name) => name.trim())).toContain('MenuGroup');
+    const storageTypeExports = declarations.match(
+      /export type \{([^}]*)\} from '\.\/components\/DataGrid\/browserGridStorage\.js';/,
+    );
+    expect(storageTypeExports?.[1]?.split(',').map((name) => name.trim())).toContain(
+      'BrowserGridStorageOptions',
     );
   });
 

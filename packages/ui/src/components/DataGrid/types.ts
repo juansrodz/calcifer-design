@@ -27,6 +27,72 @@ export interface DataGridColumnLayout {
   hidden: string[];
 }
 
+/** A column layout with the row density it was saved with. */
+export interface DataGridSavedLayout extends DataGridColumnLayout {
+  density: DataGridDensity;
+}
+
+/** A query and layout the user named and saved, to apply again later. */
+export interface DataGridSavedFilter {
+  id: string;
+  name: string;
+  query: DataGridQuery;
+  layout: DataGridSavedLayout;
+  isDefault: boolean;
+}
+
+/** Everything the grid keeps for one user, by `gridId`. */
+export interface DataGridSettings {
+  version: 1;
+  /** The user's layout, saved as they change it; `null` once they reset it. */
+  layout: DataGridSavedLayout | null;
+  savedFilters: DataGridSavedFilter[];
+}
+
+/** Where a grid keeps its settings: the browser's storage, or the app's own backend. */
+export interface DataGridStorage {
+  /** Resolves `null` when nothing is stored for the grid. */
+  load: (gridId: string) => Promise<DataGridSettings | null>;
+  save: (gridId: string, settings: DataGridSettings) => Promise<void>;
+}
+
+/**
+ * What the grid shows when an app's more menu item is chosen, or when the menu opens for its
+ * `disabled` functions.
+ */
+export interface DataGridSnapshot<Row> {
+  /** The selected rows, else the highlighted row, else none; in the order the grid shows them. */
+  rows: Row[];
+  rowIds: string[];
+  query: DataGridQuery;
+  layout: DataGridSavedLayout;
+  /** Calls `onRefresh`; does nothing without it. */
+  refresh: () => void;
+}
+
+/** An item of the app's own in the grid's more menu. */
+export interface DataGridMenuItem<Row> {
+  /** Stable across renders, and unique among the app's items. */
+  id: string;
+  label: string;
+  /** Called with a snapshot taken as the item is chosen. */
+  onSelect: (snapshot: DataGridSnapshot<Row>) => void;
+  /** A function is called with a snapshot taken as the menu opens. */
+  disabled?: boolean | ((snapshot: DataGridSnapshot<Row>) => boolean);
+  tone?: 'neutral' | 'danger';
+  /** Items with the same group label sit together under it, in first-seen order. */
+  group?: string;
+}
+
+/** What the grid hands the app to export in server mode, which holds the rows it cannot see. */
+export interface DataGridExportRequest {
+  query: DataGridQuery;
+  /** The selected rows' ids, in the order the grid reports them; empty for none. */
+  selectedRowIds: string[];
+  /** The visible column ids, in the order they show. */
+  columns: string[];
+}
+
 export interface DataGridProps<Row extends RowData> {
   gridId: string;
   heading: string;
@@ -179,6 +245,7 @@ export interface DataGridProps<Row extends RowData> {
    * the action does nothing there: offer no button for it then, as the default does not.
    */
   filteredEmptyState?: (clearFilters: () => void) => ReactNode;
+  /** The row density the grid starts with, until the user chooses one or saved settings set it. */
   density?: DataGridDensity;
   /**
    * The tallest the scrolling body grows before it scrolls, as a CSS length. Defaults to the
@@ -207,5 +274,37 @@ export interface DataGridProps<Row extends RowData> {
   expandedRowIds?: string[];
   defaultExpandedRowIds?: string[];
   onExpandedRowIdsChange?: (rowIds: string[]) => void;
+  /**
+   * Keeps the user's settings for this grid, by `gridId`: the column layout and density, saved as
+   * they change them, and their saved filters. The grid loads them on mount, and applies the layout
+   * and the default saved filter once, unless the user has already changed them. A controlled
+   * `query` that starts with a value is replaced by the default saved filter on load, unless
+   * `initialQuery` is passed too. Use `createBrowserGridStorage()`, or an adapter for the app's own
+   * backend. It and `gridId` are read once, on mount: remount the grid with a `key` to change them.
+   */
+  storage?: DataGridStorage;
+  /**
+   * The grid could not load (`'load'`) or save (`'save'`) the user's settings. After a failed load
+   * the grid saves nothing for the rest of its mount, so settings it could not read are never
+   * overwritten; a failed save is undone and announced.
+   */
+  onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
+  /**
+   * The app's own items for the grid's more menu, the toolbar's last button, which opens a menu
+   * with Compact rows and Reset layout, then these: ungrouped ones first, then each `group` under
+   * its label. Each item hears of the selected rows (else the highlighted row), the query and the
+   * layout. The more button shows when this is non-empty, `storage` is given or Export is on.
+   */
+  moreMenuItems?: DataGridMenuItem<Row>[];
+  /**
+   * Adds Export to the more menu. In client mode it downloads `gridId.csv`: the selected rows if
+   * any are selected, else every row that matches the query, in the order shown, with the visible
+   * columns in the order they show. Columns with no text (a display column with neither a
+   * `textValue` nor an accessor) are left out. In server mode the grid cannot see every row, so
+   * Export calls `onExport` and does nothing else; without `onExport` it is not offered there.
+   */
+  enableExport?: boolean;
+  /** Server mode's Export: what to export, for the app to fetch and save. Ignored in client mode. */
+  onExport?: (request: DataGridExportRequest) => void;
   labels?: Partial<DataGridLabels>;
 }

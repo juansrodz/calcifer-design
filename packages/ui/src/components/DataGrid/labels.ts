@@ -77,6 +77,52 @@ export interface DataGridLabels {
   expandColumn: string;
   expandRow: (rowLabel: string) => string;
   rowActions: string;
+  /** The more button's name; it opens the grid's menu, the toolbar's last button. */
+  more: string;
+  /** The more menu's item that opens the Save filter dialog; it comes first. */
+  saveFilter: string;
+  /** The more menu's checked item that switches the rows between compact and comfortable. */
+  compactRows: string;
+  /** The more menu's item that puts the column layout and density back to the defaults. */
+  resetLayout: string;
+  /** The more menu's item that exports the rows as a file, or asks the app to in server mode. */
+  export: string;
+  /** Announced once the column layout and density are back to the defaults. */
+  layoutReset: string;
+  /** Announced when the grid could not save a change to the user's settings and undid it. */
+  settingsSaveFailed: string;
+  /** The saved-filters button's name; it is pressed while its popover is open. */
+  savedFilters: string;
+  /** The saved-filters popover's heading. */
+  savedFiltersHeading: string;
+  /** The tag on the default saved filter. */
+  defaultTag: string;
+  /** Names a saved filter's toggle that makes it the default, pressed while it is. */
+  useAsDefaultFor: (name: string) => string;
+  /** Names a saved filter's delete button. */
+  deleteSavedFilter: (name: string) => string;
+  /** The Save filter dialog's heading. */
+  saveFilterHeading: string;
+  /** The Save filter dialog's name field. */
+  filterName: string;
+  /** The name field's error when Save is pressed with no name. */
+  filterNameRequired: string;
+  /** Under the name field while it matches a saved filter's name, ignoring case. */
+  filterNameExists: (name: string) => string;
+  /** The Save filter dialog's checkbox that makes the new filter the default. */
+  useAsDefault: string;
+  cancel: string;
+  save: string;
+  /** Announced once a filter is saved. */
+  filterSaved: (name: string) => string;
+  /** Announced as a saved filter is applied. */
+  filterApplied: (name: string) => string;
+  /** Announced once a saved filter is deleted. */
+  filterDeleted: (name: string) => string;
+  /** Announced once a saved filter is the default. */
+  defaultFilterSet: (name: string) => string;
+  /** Announced once no saved filter is the default. */
+  defaultFilterCleared: string;
 }
 
 const numberFormat = new Intl.NumberFormat('en-US');
@@ -137,6 +183,30 @@ export const defaultDataGridLabels: DataGridLabels = {
   expandColumn: 'Details',
   expandRow: (rowLabel) => `Show details for ${rowLabel}`,
   rowActions: 'Actions',
+  more: 'More',
+  saveFilter: 'Save current filter…',
+  compactRows: 'Compact rows',
+  resetLayout: 'Reset layout',
+  export: 'Export',
+  layoutReset: 'Layout reset.',
+  settingsSaveFailed: 'Couldn’t save your changes. They have been undone.',
+  savedFilters: 'Saved filters',
+  savedFiltersHeading: 'Saved filters',
+  defaultTag: 'Default',
+  useAsDefaultFor: (name) => `Use ${name} as my default`,
+  deleteSavedFilter: (name) => `Delete ${name}`,
+  saveFilterHeading: 'Save filter',
+  filterName: 'Name',
+  filterNameRequired: 'Enter a name.',
+  filterNameExists: (name) => `A saved filter named “${name}” exists. Saving replaces it.`,
+  useAsDefault: 'Use as my default',
+  cancel: 'Cancel',
+  save: 'Save',
+  filterSaved: (name) => `Saved filter ${name}.`,
+  filterApplied: (name) => `Applied saved filter ${name}.`,
+  filterDeleted: (name) => `Deleted saved filter ${name}.`,
+  defaultFilterSet: (name) => `${name} is now your default.`,
+  defaultFilterCleared: 'No default filter.',
 };
 
 /** The defaults with the given labels over them; a label given as undefined keeps its default. */
