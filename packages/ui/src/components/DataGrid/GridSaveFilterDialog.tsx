@@ -30,6 +30,8 @@ export interface GridSaveFilterDialogProps {
   savedNames: readonly string[];
   /** Saves the trimmed name; resolves whether it saved. The dialog closes once it has. */
   onSave: (name: string, useAsDefault: boolean) => Promise<boolean>;
+  /** Said in the dialog's live region each time it changes, such as a failed save. */
+  announcement?: string;
   labels: GridSaveFilterDialogLabels;
   /** Where focus goes as the dialog closes. */
   finalFocus?: DialogProps['finalFocus'];
@@ -51,6 +53,7 @@ export function GridSaveFilterDialog({
   onOpenChange,
   savedNames,
   onSave,
+  announcement = '',
   labels,
   finalFocus,
 }: GridSaveFilterDialogProps) {
@@ -60,8 +63,13 @@ export function GridSaveFilterDialog({
   const [saving, setSaving] = useState(false);
   // The names saved before the save in flight, which already shows its own name among them.
   const [namesBeforeSave, setNamesBeforeSave] = useState<readonly string[] | null>(null);
-  // Said by the dialog's live region when focus is already in the name field.
-  const [spokenError, setSpokenError] = useState('');
+  // Said by the dialog's live region: an error while focus is in the name field, or an announcement.
+  const [spokenMessage, setSpokenMessage] = useState('');
+  const [heardAnnouncement, setHeardAnnouncement] = useState(announcement);
+  if (announcement !== heardAnnouncement) {
+    setHeardAnnouncement(announcement);
+    setSpokenMessage(announcement);
+  }
   const bodyRef = useRef<HTMLDivElement>(null);
   // Each opening starts empty; a save answered after its opening closed leaves a later one be.
   const [shownOpen, setShownOpen] = useState(open);
@@ -76,7 +84,7 @@ export function GridSaveFilterDialog({
       setTriedEmpty(false);
       setSaving(false);
       setNamesBeforeSave(null);
-      setSpokenError('');
+      setSpokenMessage('');
     }
   }
   const trimmedName = name.trim();
@@ -90,7 +98,7 @@ export function GridSaveFilterDialog({
       if (nameField && document.activeElement === nameField) {
         // Focus is already here, so the live region says it.
         setTriedEmpty(true);
-        setSpokenError((current) => changedLiveMessage(current, labels.filterNameRequired));
+        setSpokenMessage((current) => changedLiveMessage(current, labels.filterNameRequired));
         return;
       }
       // The error is in place before focus lands, so the field is read with it.
@@ -140,7 +148,7 @@ export function GridSaveFilterDialog({
             autoComplete="off"
             onValueChange={(nextName) => {
               setName(nextName);
-              setSpokenError('');
+              setSpokenMessage('');
             }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -155,7 +163,7 @@ export function GridSaveFilterDialog({
           onCheckedChange={setUseAsDefault}
         />
         {/* A description that appears while typing is not read, so the warning is said here. */}
-        <LiveRegion message={warning ?? spokenError} politeness="polite" />
+        <LiveRegion message={spokenMessage || (warning ?? '')} politeness="polite" />
       </div>
     </Dialog>
   );

@@ -37,6 +37,8 @@ export interface UseGridSettingsOptions<Row extends RowData> {
   canApplyDefaultFilter: boolean;
   labels: Pick<DataGridLabels, 'layoutReset' | 'settingsSaveFailed'>;
   onSettingsError?: (error: unknown, action: 'load' | 'save') => void;
+  /** Says a message in an open dialog's live region; `false` when no dialog is open. */
+  announceInDialog?: (message: string) => boolean;
   /** Shows a layout and its density, reporting it as a layout change. */
   applyLayout: (layout: DataGridSavedLayout) => void;
   /** A saved filter's query is about to be put in place: the default on load, or the user's pick. */
@@ -127,6 +129,12 @@ export function useGridSettings<Row extends RowData>(
     setAnnouncement((current) => changedLiveMessage(current, message));
   };
 
+  // A modal dialog may hide the grid's region, so a failure while one is open is said in it.
+  const announceSaveFailed = () => {
+    const { labels, announceInDialog } = optionsRef.current;
+    if (announceInDialog?.(labels.settingsSaveFailed) !== true) announce(labels.settingsSaveFailed);
+  };
+
   const cancelLayoutSave = () => {
     if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
     layoutTimerRef.current = null;
@@ -152,7 +160,7 @@ export function useGridSettings<Row extends RowData>(
     if (queue === null || statusRef.current !== 'ready') return Promise.resolve(false);
     return new Promise((resolve) => {
       const answer = (saved: boolean) => {
-        if (!saved) announce(optionsRef.current.labels.settingsSaveFailed);
+        if (!saved) announceSaveFailed();
         else if (success !== undefined) announce(success);
         resolve(saved);
       };

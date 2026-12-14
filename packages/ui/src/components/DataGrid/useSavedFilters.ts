@@ -3,6 +3,7 @@ import type { MenuItem } from '../Menu/Menu';
 import type { GridCardHeaderProps } from './GridCardHeader';
 import type { GridSavedFiltersProps } from './GridSavedFilters';
 import type { DataGridLabels } from './labels';
+import { changedLiveMessage } from './liveMessage';
 import { isSameQuery } from './query';
 import type {
   DataGridQuery,
@@ -32,6 +33,8 @@ export interface SavedFilters {
   markApplied: (savedFilter: DataGridSavedFilter) => void;
   /** The shown query changed: unless that is the apply itself, no filter is applied any more. */
   noteQueryChange: (query: DataGridQuery) => void;
+  /** Says a message in the save dialog's live region; `false` when the dialog is not open. */
+  announceInDialog: (message: string) => boolean;
 }
 
 function isSameName(first: string, second: string): boolean {
@@ -103,6 +106,7 @@ export function useSavedFilters({
   // Counts query changes, so a save marks its filter only if the query is still the one it holds.
   const queryChangesRef = useRef(0);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogAnnouncement, setDialogAnnouncement] = useState('');
   const enabled = gridSettings.canSave && queryEnabled;
   const { savedFilters } = gridSettings.settings;
   const findFilter = (id: string) => savedFilters.find((entry) => entry.id === id);
@@ -178,6 +182,7 @@ export function useSavedFilters({
           onOpenChange: setDialogOpen,
           savedNames: savedFilters.map((entry) => entry.name),
           onSave: save,
+          announcement: dialogAnnouncement,
           labels,
         }
       : undefined,
@@ -190,6 +195,11 @@ export function useSavedFilters({
       const applyingQuery = applyingQueryRef.current;
       applyingQueryRef.current = null;
       if (applyingQuery === null || !isSameQuery(applyingQuery, nextQuery)) setAppliedId(null);
+    },
+    announceInDialog: (message) => {
+      if (!enabled || !dialogOpen) return false;
+      setDialogAnnouncement((current) => changedLiveMessage(current, message));
+      return true;
     },
   };
 }

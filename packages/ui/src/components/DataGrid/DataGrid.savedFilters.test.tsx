@@ -419,12 +419,46 @@ describe('saving a filter', () => {
     const nameField = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.type(nameField, 'Low stock');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
+    // Said inside the dialog: a modal dialog may hide the grid's region from assistive technology.
+    const dialogRegion = within(dialog).getByRole('status');
+    await waitFor(() => expect(dialogRegion).toHaveTextContent(saveFailedText));
+    expect(settingsRegion()).not.toHaveTextContent(saveFailedText);
     expect(screen.getByRole('dialog', { name: 'Save filter' })).toBeInTheDocument();
     expect(nameField).toHaveValue('Low stock');
     expect(onSettingsError).toHaveBeenCalledWith(expect.any(Error), 'save');
     // The rollback leaves nothing saved, so no saved-filters button.
     expect(screen.queryByRole('button', { name: 'Saved filters' })).toBeNull();
+
+    // A second failure is said again.
+    failNextSave();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dialogRegion.textContent).toBe(`${saveFailedText}\u00a0`));
+    expect(settingsRegion()).not.toHaveTextContent(saveFailedText);
+  });
+
+  it('a failed save after the dialog has closed is said in the grid region', async () => {
+    const user = userEvent.setup();
+    let failSave: ((error: Error) => void) | undefined;
+    const storage: DataGridStorage = {
+      load: vi.fn(() => Promise.resolve(null)),
+      save: vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            failSave = reject;
+          }),
+      ),
+    };
+    render(gridElement({ storage, onSettingsError: vi.fn() }));
+    await settleLoad();
+    const dialog = await openSaveDialog(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Low stock');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await act(async () => {
+      failSave?.(new Error('Storage is full'));
+    });
+    await waitFor(() => expect(settingsRegion()).toHaveTextContent(saveFailedText));
   });
 });
 

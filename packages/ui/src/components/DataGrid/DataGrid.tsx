@@ -292,6 +292,7 @@ export function DataGrid<Row extends RowData>({
     canApplyDefaultFilter: initialQuery === undefined && queryEnabled,
     labels: resolvedLabels,
     onSettingsError,
+    announceInDialog: (message) => savedFilters.announceInDialog(message),
     applyLayout: (savedLayout) => {
       // The density first: replacing the layout calls the app, which may throw.
       setChosenDensity((current) =>
