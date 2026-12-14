@@ -489,7 +489,12 @@ describe('by keyboard alone', () => {
 
     // Again, saving with Enter: focus comes back to More too.
     await user.keyboard('{Enter}');
-    await screen.findByRole('menu');
+    const menuAgain = await screen.findByRole('menu');
+    await waitFor(() =>
+      expect(
+        within(menuAgain).getByRole('menuitem', { name: 'Save current filter…' }),
+      ).toHaveFocus(),
+    );
     await user.keyboard('{Enter}');
     const reopened = await screen.findByRole('dialog', { name: 'Save filter' });
     await waitFor(() =>
