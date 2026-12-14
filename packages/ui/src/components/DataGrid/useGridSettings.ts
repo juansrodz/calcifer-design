@@ -112,7 +112,7 @@ export function useGridSettings<Row extends RowData>(
   const layoutSaveDueRef = useRef(false);
   // Set by the first load that is read; a later one (the effect run again) applies nothing.
   const firstLoadAppliedRef = useRef(false);
-  // The saves the effect's last run left sending; reading storage again waits for them.
+  // The saves the effect's earlier runs left sending; reading storage again waits for them.
   const earlierSavesRef = useRef<Promise<void> | null>(null);
   // Changes the user made through the grid's own controls, which settings loaded late leave be.
   const userChangedQueryRef = useRef(false);
@@ -245,8 +245,8 @@ export function useGridSettings<Row extends RowData>(
     const earlierSaves = earlierSavesRef.current;
     let loading: Promise<DataGridSettings | null>;
     try {
-      // Run again (a hidden grid shown again): read what the earlier run's saves wrote.
-      loading = earlierSaves === null ? read() : earlierSaves.then(read);
+      // Run again (a hidden grid shown again): read what the earlier runs' saves wrote.
+      loading = earlierSaves === null ? read() : earlierSaves.then(() => (active ? read() : null));
     } catch (error) {
       loading = Promise.reject(error);
     }
@@ -274,7 +274,8 @@ export function useGridSettings<Row extends RowData>(
       }
       queue.dispose();
       queueRef.current = null;
-      earlierSavesRef.current = queue.whenIdle();
+      // The earlier runs' saves too: this run may have been hidden before they landed.
+      earlierSavesRef.current = Promise.all([earlierSaves, queue.whenIdle()]).then(() => undefined);
       // Until storage is read again, nothing is saved: the next run's queue starts from that read.
       if (statusRef.current === 'ready') {
         statusRef.current = 'loading';

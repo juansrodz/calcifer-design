@@ -913,6 +913,28 @@ describe('when the grid is hidden and shown again', () => {
     expect(settingsRegion()).toHaveTextContent('Saved filter Fresher.');
   });
 
+  it('two hide and show cycles inside one save read storage only once it has landed', async () => {
+    const user = userEvent.setup();
+    const stored = settingsWith([lowStock({ layout: savedLayout() }), outOfStock()]);
+    const { storage, answerLoad, holdNextSaves, releaseSaves } = createSlowStorage(stored);
+    const { rerender } = render(hostElement(storage, true));
+    await answerLoad(0);
+    holdNextSaves();
+    const popover = await openSavedFilters(user);
+    await user.click(
+      within(popover).getByRole('button', { name: 'Use Out of stock as my default' }),
+    );
+
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      rerender(hostElement(storage, false));
+      rerender(hostElement(storage, true));
+      await settleLoad();
+    }
+    expect(storage.load).toHaveBeenCalledTimes(1);
+    await releaseSaves();
+    await waitFor(() => expect(storage.load).toHaveBeenCalledTimes(2));
+  });
+
   it('a layout change waiting to save when hidden is saved once storage is read', async () => {
     const user = userEvent.setup();
     const { storage, saves, answerLoad } = createSlowStorage(settingsWith([outOfStock()]));
