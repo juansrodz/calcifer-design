@@ -141,6 +141,8 @@ export interface DataGridLabels {
   defaultFilterSet: (name: string) => string;
   /** Announced once no saved filter is the default. */
   defaultFilterCleared: string;
+  /** The badge on the overlay shown while files are dragged over the card (`onFilesDrop`). */
+  dropFiles: string;
 }
 
 const numberFormat = new Intl.NumberFormat('en-US');
@@ -235,6 +237,7 @@ export const defaultDataGridLabels: DataGridLabels = {
   filterDeleted: (name) => `Deleted saved filter ${name}.`,
   defaultFilterSet: (name) => `${name} is now your default.`,
   defaultFilterCleared: 'No default filter.',
+  dropFiles: 'Drop files',
 };
 
 /** The defaults with the given labels over them; a label given as undefined keeps its default. */

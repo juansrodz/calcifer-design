@@ -3,6 +3,7 @@
  * its rows; the scroll area stops growing at its max-height and scrolls from there.
  */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1137,4 +1138,52 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* The row count keeps to the end, whether or not the selection count sits before it. */
 .rowCount {
   margin-inline-start: auto;
+}
+
+/* Over the whole card, above the pinned cells, while files are dragged in. It takes no pointer
+   events, so the drag keeps reaching the card's own elements. */
+.fileDrop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-width: var(--border-width-emphasis);
+  border-style: dashed;
+  border-color: var(--color-accent);
+  border-radius: inherit;
+  background: var(--color-accent-wash);
+  pointer-events: none;
+}
+
+.fileDropBadge {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-accent-text);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-label);
+}
+
+/* Forced colours drop the tint and the accent: the border and the badge take the highlight colour,
+   and the overlay stays clear so the rows show through. */
+@media (forced-colors: active) {
+  .fileDrop {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border-color: Highlight;
+    background: transparent;
+  }
+
+  .fileDropBadge {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border: 1px solid Highlight;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    background: Highlight;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: HighlightText;
+  }
 }
