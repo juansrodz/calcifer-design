@@ -106,6 +106,90 @@ describe('DataGrid dropping files', () => {
     expect(onFilesDrop).not.toHaveBeenCalled();
   });
 
+  describe('a drag that began in this page', () => {
+    let image: HTMLImageElement;
+
+    beforeEach(() => {
+      image = document.createElement('img');
+      document.body.append(image);
+    });
+
+    afterEach(() => {
+      image.remove();
+    });
+
+    // A browser may list Files for an image dragged from the page, so the types alone say desktop.
+    it('is ignored over the card, though it lists Files', () => {
+      const onFilesDrop = vi.fn();
+      render(<FileDropGrid onFilesDrop={onFilesDrop} />);
+      fireEvent.dragStart(image);
+      const dataTransfer = fileDrag([receipt]);
+      fireEvent.dragEnter(card(), { dataTransfer });
+      expect(overlay()).not.toBeInTheDocument();
+      expect(fireEvent.dragOver(card(), { dataTransfer })).toBe(true);
+      expect(dataTransfer.dropEffect).toBe('none');
+      expect(fireEvent.drop(card(), { dataTransfer })).toBe(true);
+      expect(onFilesDrop).not.toHaveBeenCalled();
+    });
+
+    it('lets a desktop file drag work again once it ends', () => {
+      const onFilesDrop = vi.fn();
+      render(<FileDropGrid onFilesDrop={onFilesDrop} />);
+      fireEvent.dragStart(image);
+      const dataTransfer = fileDrag([receipt]);
+      fireEvent.dragEnter(card(), { dataTransfer });
+      expect(overlay()).not.toBeInTheDocument();
+      fireEvent.dragEnd(image);
+      fireEvent.dragEnter(card(), { dataTransfer });
+      expect(overlay()).toBeInTheDocument();
+      fireEvent.drop(card(), { dataTransfer });
+      expect(onFilesDrop).toHaveBeenCalledWith([receipt]);
+    });
+
+    it('lets a desktop file drag work again once it is dropped', () => {
+      const onFilesDrop = vi.fn();
+      render(<FileDropGrid onFilesDrop={onFilesDrop} />);
+      fireEvent.dragStart(image);
+      const dataTransfer = fileDrag([receipt]);
+      // The drop ends it with no dragend heard, as when the dragged element is gone.
+      fireEvent.drop(card(), { dataTransfer });
+      expect(onFilesDrop).not.toHaveBeenCalled();
+      fireEvent.dragEnter(card(), { dataTransfer });
+      expect(overlay()).toBeInTheDocument();
+      fireEvent.drop(card(), { dataTransfer });
+      expect(onFilesDrop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is forgotten when the app takes onFilesDrop away and gives it back', () => {
+      const onFilesDrop = vi.fn();
+      const { rerender } = render(<FileDropGrid onFilesDrop={onFilesDrop} />);
+      fireEvent.dragStart(image);
+      rerender(<FileDropGrid />);
+      rerender(<FileDropGrid onFilesDrop={onFilesDrop} />);
+      fireEvent.dragEnter(card(), { dataTransfer: fileDrag([receipt]) });
+      expect(overlay()).toBeInTheDocument();
+    });
+
+    it('is not listened for without onFilesDrop, nor after the grid unmounts', () => {
+      const added = vi.spyOn(document, 'addEventListener');
+      const removed = vi.spyOn(document, 'removeEventListener');
+      const dragTypes = ['dragstart', 'dragend', 'drop'];
+      const countOf = (spy: typeof added) =>
+        spy.mock.calls.filter(([type]) => dragTypes.includes(type)).length;
+      try {
+        const { rerender, unmount } = render(<FileDropGrid />);
+        expect(countOf(added)).toBe(0);
+        rerender(<FileDropGrid onFilesDrop={vi.fn()} />);
+        expect(countOf(added)).toBe(3);
+        unmount();
+        expect(countOf(removed)).toBe(3);
+      } finally {
+        added.mockRestore();
+        removed.mockRestore();
+      }
+    });
+  });
+
   it('keeps the overlay while the drag moves from the card onto a cell and back', () => {
     render(<FileDropGrid onFilesDrop={vi.fn()} />);
     const dataTransfer = fileDrag([receipt]);

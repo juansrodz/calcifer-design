@@ -818,6 +818,7 @@ export function DataGrid<Row extends RowData>({
     <section
       className={fill ? `${styles.card} ${styles.fill}` : styles.card}
       aria-labelledby={headingId}
+      ref={fileDrop.cardRef}
       {...fileDrop.handlers}
     >
       <GridCardHeader
