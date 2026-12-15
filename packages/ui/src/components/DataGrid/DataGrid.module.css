@@ -724,6 +724,30 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
+/* Pinned cells are sticky and opaque and paint over the row's outline, so each draws the outline's
+   top and bottom for its own part, and at the row's ends its side too. */
+.row[data-drop-target] > .pinnedCell {
+  box-shadow:
+    inset 0 var(--focus-ring-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+}
+
+.row[data-drop-target] > .pinnedCell:first-child,
+.table[data-rtl] .row[data-drop-target] > .pinnedCell:last-child {
+  box-shadow:
+    inset var(--focus-ring-width) 0 0 var(--color-accent),
+    inset 0 var(--focus-ring-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+}
+
+.row[data-drop-target] > .pinnedCell:last-child,
+.table[data-rtl] .row[data-drop-target] > .pinnedCell:first-child {
+  box-shadow:
+    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent),
+    inset 0 var(--focus-ring-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+}
+
 /* The label that follows a row drag, portalled out of the table, in the column copy's style: the
    grip, the grabbed row's label and, for several rows, how many. */
 .rowDragCopy {
@@ -778,9 +802,17 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
     outline-offset: -1px;
   }
 
-  .row[data-drop-target] {
+  .row[data-drop-target],
+  .row[data-drop-target] > .pinnedCell {
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
     outline-color: Highlight;
+  }
+
+  /* Forced colours drop the pinned cells' edges, so each outlines its own part of the row. */
+  .row[data-drop-target] > .pinnedCell {
+    outline-style: solid;
+    outline-width: var(--focus-ring-width);
+    outline-offset: calc(var(--focus-ring-width) * -1);
   }
 
   .rowDragCopy,

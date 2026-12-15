@@ -1366,6 +1366,23 @@ const expectations: ReadonlyArray<Expectation> = [
     lacks: [],
   },
   {
+    // Sticky pinned cells paint over the row's outline, so they draw its edges as inset shadows.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^\.row\[data-drop-target\] > \.pinnedCell \{([^}]*)\}/m,
+    contains: [
+      'inset 0 var(--focus-ring-width) 0 var(--color-accent)',
+      'inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent)',
+    ],
+    lacks: [],
+  },
+  {
+    // Forced colours drop those shadows, so there each pinned cell outlines its part.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?\*\/\n {2}\.row\[data-drop-target\] > \.pinnedCell \{([^}]*)\}/m,
+    contains: ['outline-style: solid;', 'outline-width: var(--focus-ring-width);'],
+    lacks: [],
+  },
+  {
     // Under forced colours the rows a drag carries keep a dashed edge in the text colour, the
     // target its outline in the highlight colour, and the label and its count a border.
     file: 'components/DataGrid/DataGrid.module.css',
@@ -1375,7 +1392,7 @@ const expectations: ReadonlyArray<Expectation> = [
   },
   {
     file: 'components/DataGrid/DataGrid.module.css',
-    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.row\[data-drop-target\] \{([^}]*)\}/m,
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.row\[data-drop-target\],\n {2}\.row\[data-drop-target\] > \.pinnedCell \{([^}]*)\}/m,
     contains: ['outline-color: Highlight;'],
     lacks: [],
   },
