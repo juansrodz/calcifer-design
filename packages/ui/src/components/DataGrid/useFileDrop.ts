@@ -26,9 +26,8 @@ function fromWithin(event: DragEvent<HTMLElement>): boolean {
 const pointerTypes = ['pointerdown', 'pointermove', 'pointerup'] as const;
 
 /**
- * Takes files dragged onto an element from outside the page. `over` is true from the first enter
- * to the last leave or the drop. Without `onFilesDrop` there are no handlers, so nothing about the
- * drag is prevented and the browser keeps what it does with a dropped file.
+ * Takes files dragged onto an element from outside the page; `over` lasts from the first enter to
+ * the last leave or the drop. Without `onFilesDrop` it adds no handlers and prevents nothing.
  */
 export function useFileDrop(onFilesDrop: ((files: File[]) => void) | undefined): {
   over: boolean;
@@ -123,14 +122,13 @@ export function useFileDrop(onFilesDrop: ((files: File[]) => void) | undefined):
       },
       onDrop: (event) => {
         const takes = !event.defaultPrevented && bringsFiles(event);
-        if (fromWithin(event)) startedInPage.current = false;
-        if (!takes) {
-          // The browser sends no leave after a drop, wherever it lands in the card.
-          if (fromWithin(event)) reset();
-          return;
+        // The browser sends no leave after a drop, wherever it lands in the card.
+        if (fromWithin(event)) {
+          startedInPage.current = false;
+          reset();
         }
+        if (!takes) return;
         event.preventDefault();
-        reset();
         const files = Array.from(event.dataTransfer.files);
         if (files.length > 0) latestOnFilesDrop.current?.(files);
       },
