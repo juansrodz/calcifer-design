@@ -1,6 +1,7 @@
 import {
   DndContext,
   DragOverlay,
+  KeyboardCode,
   KeyboardSensor,
   MeasuringStrategy,
   PointerSensor,
@@ -15,6 +16,7 @@ import {
   type DragOverEvent,
   type ClientRect,
   type DragStartEvent,
+  type KeyboardCodes,
   type MeasuringConfiguration,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
@@ -105,6 +107,13 @@ const rowMeasuring: MeasuringConfiguration = {
 
 const noOffset: ViewportOffset = { left: 0, top: 0 };
 
+// dnd-kit drops on Tab as well; the instructions name only Space, so Tab cancels like Escape.
+const rowKeyboardCodes: KeyboardCodes = {
+  start: [KeyboardCode.Space, KeyboardCode.Enter],
+  cancel: [KeyboardCode.Esc, KeyboardCode.Tab],
+  end: [KeyboardCode.Space, KeyboardCode.Enter],
+};
+
 /**
  * Lets the user drop rows onto another row, with the pointer (a drag of at least 4px from a grip)
  * or the keyboard (Space on a grip, the up and down arrow keys, Space to drop, Escape to cancel).
@@ -129,7 +138,10 @@ export function GridRowDrag<Row extends RowData>({
   const portalTarget = portalContainer ?? globalThis.document?.body;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: rowKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: rowKeyboardCoordinates,
+      keyboardCodes: rowKeyboardCodes,
+    }),
   );
   const [pickedUp, setPickedUp] = useState<PickedUpRows<Row> | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);

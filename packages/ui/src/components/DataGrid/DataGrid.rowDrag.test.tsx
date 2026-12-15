@@ -593,6 +593,24 @@ describe('dragging rows onto rows', () => {
     expect(dropTargetNames()).toEqual([]);
   });
 
+  it('Tab cancels the drag over a row that takes it, as Escape does', async () => {
+    const user = userEvent.setup();
+    const onRowDrop = vi.fn();
+    renderFileGrid({ onRowDrop });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Document 4.pdf');
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    expect(dropTargetNames()).toEqual(['Folder 5']);
+    await user.keyboard('{Tab}');
+
+    expect(onRowDrop).not.toHaveBeenCalled();
+    expect(announcements.at(-1)).toBe('Cancelled moving Document 4.pdf.');
+    expect(draggedRowNames()).toEqual([]);
+    expect(grip('Document 4.pdf')).toHaveFocus();
+  });
+
   it('a drop the app answers by removing the dragged row leaves focus in the grid', async () => {
     const user = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error');
