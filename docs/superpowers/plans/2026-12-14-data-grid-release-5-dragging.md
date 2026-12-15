@@ -313,3 +313,35 @@ typecheck` in `packages/ui` clean.
       through a synthetic `DataTransfer` dispatched in the page; forced colours (emulated) for the grip,
       outline, label and overlay. Screenshots in the SDD workspace.
 - [ ] **Step 6: Commit** `feat(ui): DataGrid dragging stories, docs and changeset`.
+
+## Errata — what the build changed from the plan
+
+1. `rowKeyboardCoordinates` returns the drag's new top-left (the target row's centre minus half the
+   drag's height), as dnd-kit's `KeyboardSensor` reads it; the drag's centre lands on the row centre.
+2. `draggedRows` formats its count with the grid's number format ("1,200 rows"), as the other count
+   labels do; a new `draggedCount` key gives the floating label's badge the same format.
+3. The `<tr>` is the draggable node and the grip its activator; `GridRowDrag` takes the rows and a
+   `rowLabelOf` function instead of rows with precomputed labels. `GridRow` gets a row-level `drag`
+   prop from a `DraggableGridRow` wrapper, so no hook is conditional.
+4. While a drag is on, the grip cell claims ArrowUp and ArrowDown as well as Escape, so an arrow
+   pressed before dnd-kit listens does not scroll the body; Tab cancels a keyboard drag.
+5. A pointer drop counts only inside the visible body (below the header band, inside the scroll
+   area); releasing over the header, the footer or outside the card drops nothing.
+6. The floating label follows the drag from the grip (a modifier), so it stays at the pointer when the
+   grid is scrolled sideways, in both directions.
+7. A drop target's edges are drawn on its cells (inset shadows), not as an outline on the `<tr>`.
+8. dnd-kit's default measuring is used; rows mounted mid-drag are still measured.
+9. File drops ignore any drag that began in the page (a document `dragstart` mark, cleared by
+   `dragend`, an outside `drop` or the next pointer event), whatever types the browser lists; a drop or
+   dragover a nested or portalled zone already took is left to it.
+10. `.card` stays as in 0.19.0; only a grid with `onFilesDrop` gets `position: relative` (and
+    isolation) for the overlay.
+11. The README is unchanged: its table lists exports, and this release adds none.
+
+Open at the end of the build, for the maintainer:
+
+- Classic (non-overlay) scrollbar gutters count as visible body for a pointer drop.
+- The overlay still lights over a nested `Upload` in `actions`, though the files go to the `Upload`.
+- The file badge sits at the card's middle, off-screen on a card taller than the viewport.
+- Checked in Chromium only: the drop edges, the in-page drag mark and the label placement want one
+  look in Safari (iPhone) before release.
