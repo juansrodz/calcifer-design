@@ -574,6 +574,75 @@ describe('dragging rows onto rows', () => {
     }
   });
 
+  describe('the floating label', () => {
+    let restoreGripRects: () => void;
+
+    /** Puts every grip at `left`, 24px wide, as a pinned grip column would be once scrolled. */
+    function placeGrips(left: number) {
+      const buttonPrototype = HTMLButtonElement.prototype;
+      const measureOther = buttonPrototype.getBoundingClientRect;
+      buttonPrototype.getBoundingClientRect = function getBoundingClientRect(
+        this: HTMLButtonElement,
+      ) {
+        if (!this.classList.contains('dragGrip')) return measureOther.call(this);
+        // eslint-disable-next-line id-length -- DOMRect names its coordinates "x" and "y"
+        return DOMRect.fromRect({ x: left, y: 0, width: 24, height: 24 });
+      };
+      restoreGripRects = () => {
+        buttonPrototype.getBoundingClientRect = measureOther;
+      };
+    }
+
+    /** How far the overlay has moved sideways from the grabbed row's start. */
+    function overlaySideways(): number {
+      const transform = dragOverlay()?.style.transform ?? '';
+      const offset = /translate3d\(([-\d.]+)px/.exec(transform)?.[1];
+      if (offset === undefined) throw new Error(`no overlay translation in "${transform}"`);
+      return Number(offset);
+    }
+
+    afterEach(() => {
+      restoreGripRects();
+    });
+
+    it("starts at the grip, not at the row's start, which can be scrolled out of view", async () => {
+      placeGrips(120);
+      const user = userEvent.setup();
+      renderFileGrid({ onRowDrop: () => {} });
+      await findDragLiveRegion();
+
+      await enterGrip(user, 'Document 4.pdf');
+      await user.keyboard(' ');
+      // The row starts at 0 and the grip at 120: the label moves 120px along, and stays there.
+      expect(overlaySideways()).toBe(120);
+      await user.keyboard('{ArrowDown}');
+      expect(overlaySideways()).toBe(120);
+      expect(dragOverlay()).toHaveStyle({ direction: 'ltr' });
+      await user.keyboard('{Escape}');
+    });
+
+    it("ends at the grip's right edge in a right-to-left page", async () => {
+      const stylesheet = document.createElement('style');
+      stylesheet.textContent = 'html { direction: rtl; }';
+      document.head.append(stylesheet);
+      try {
+        placeGrips(676);
+        const user = userEvent.setup();
+        renderFileGrid({ onRowDrop: () => {} });
+        await findDragLiveRegion();
+
+        await enterGrip(user, 'Document 4.pdf');
+        await user.keyboard(' ');
+        // The row ends at 800 and the grip at 700: the label's end moves 100px back.
+        expect(overlaySideways()).toBe(-100);
+        expect(dragOverlay()).toHaveStyle({ direction: 'rtl' });
+        await user.keyboard('{Escape}');
+      } finally {
+        stylesheet.remove();
+      }
+    });
+  });
+
   it('Escape cancels the drag and keeps focus on the grip', async () => {
     const user = userEvent.setup();
     const onRowDrop = vi.fn();

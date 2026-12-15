@@ -18,6 +18,7 @@ import {
   type DragStartEvent,
   type KeyboardCodes,
   type MeasuringConfiguration,
+  type Modifier,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import type { RowData } from '@tanstack/react-table';
@@ -41,6 +42,7 @@ import {
   subtractContainingBlockOffset,
   type ViewportOffset,
 } from './GridColumnReorder';
+import { isRightToLeft } from './direction';
 import { GridRow, type GridRowProps } from './GridRow';
 import type { DataGridLabels } from './labels';
 import { draggedRowIdsOf, rowCollisionDetectionWithin, rowKeyboardCoordinates } from './rowDrag';
@@ -107,6 +109,36 @@ const rowMeasuring: MeasuringConfiguration = {
 
 const noOffset: ViewportOffset = { left: 0, top: 0 };
 
+/** Where the label sits beside the grabbed row: its sideways shift, and the row's direction. */
+interface LabelPlacement {
+  shift: number;
+  direction: 'ltr' | 'rtl';
+}
+
+const rowStartPlacement: LabelPlacement = { shift: 0, direction: 'ltr' };
+
+/**
+ * Lines the label's start up with the grip's, which stays in view when the row is scrolled sideways
+ * and is where the pointer took hold.
+ */
+function labelPlacementOf(activatorEvent: Event): LabelPlacement {
+  const grip =
+    activatorEvent.target instanceof Element ? activatorEvent.target.closest('button') : null;
+  const row = grip?.closest('tr');
+  if (grip == null || row == null) return rowStartPlacement;
+  const gripRect = grip.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  return isRightToLeft(grip)
+    ? { shift: gripRect.right - rowRect.right, direction: 'rtl' }
+    : { shift: gripRect.left - rowRect.left, direction: 'ltr' };
+}
+
+/* eslint-disable id-length -- dnd-kit's coordinates are named "x" and "y" */
+function shiftSideways(shift: number): Modifier {
+  return ({ transform }) => ({ ...transform, x: transform.x + shift });
+}
+/* eslint-enable id-length */
+
 // dnd-kit drops on Tab as well; the instructions name only Space, so Tab cancels like Escape.
 const rowKeyboardCodes: KeyboardCodes = {
   start: [KeyboardCode.Space, KeyboardCode.Enter],
@@ -146,6 +178,7 @@ export function GridRowDrag<Row extends RowData>({
   const [pickedUp, setPickedUp] = useState<PickedUpRows<Row> | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [overlayOffset, setOverlayOffset] = useState<ViewportOffset>(noOffset);
+  const [labelPlacement, setLabelPlacement] = useState<LabelPlacement>(rowStartPlacement);
   // Read by the announcements, which dnd-kit calls after the handlers in the same update.
   const pickedUpRef = useRef<PickedUpRows<Row> | null>(null);
   // The row last announced, so the row a drag starts over, its own, is not announced.
@@ -202,7 +235,7 @@ export function GridRowDrag<Row extends RowData>({
     onDragCancel: takeEnding,
   };
 
-  const handleDragStart = ({ active }: DragStartEvent) => {
+  const handleDragStart = ({ active, activatorEvent }: DragStartEvent) => {
     const rowId = String(active.id);
     const grabbed = rowsById.get(rowId);
     if (grabbed === undefined) return;
@@ -226,6 +259,7 @@ export function GridRowDrag<Row extends RowData>({
     setPickedUp(picked);
     setDropTargetId(null);
     setOverlayOffset(portalTarget === undefined ? noOffset : containingBlockOffsetOf(portalTarget));
+    setLabelPlacement(labelPlacementOf(activatorEvent));
     onDragRowChange(rowId);
   };
 
@@ -296,7 +330,12 @@ export function GridRowDrag<Row extends RowData>({
         ? createPortal(
             <DragOverlay
               dropAnimation={null}
-              modifiers={[subtractContainingBlockOffset(overlayOffset)]}
+              modifiers={[
+                shiftSideways(labelPlacement.shift),
+                subtractContainingBlockOffset(overlayOffset),
+              ]}
+              // The label sits at the row's start, which is its right end in a right-to-left page.
+              style={{ direction: labelPlacement.direction }}
             >
               <div className={styles.rowDragCopy} aria-hidden="true">
                 <GripIcon />
