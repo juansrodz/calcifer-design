@@ -387,8 +387,14 @@ describe('DataGrid dropping files', () => {
     expect(overlayRule).toContain('pointer-events: none;');
     expect(overlayRule).toContain('position: absolute;');
     expect(overlayRule).toContain('inset: 0;');
+    // The overlay's containing block and stacking context are the card, and only a card that
+    // takes files has them.
+    expect(card()).toHaveClass('takesFiles');
+    const takesFilesRule = /^\.takesFiles \{([^}]*)\}/m.exec(stylesheet)?.[1] ?? '';
+    expect(takesFilesRule).toContain('position: relative;');
+    expect(takesFilesRule).toContain('isolation: isolate;');
     const cardRule = /^\.card \{([^}]*)\}/m.exec(stylesheet)?.[1] ?? '';
-    expect(cardRule).toContain('position: relative;');
+    expect(cardRule).not.toContain('position');
   });
 
   it.each<[string, Partial<React.ComponentProps<typeof DataGrid<InventoryRow>>>]>([
@@ -410,5 +416,6 @@ describe('DataGrid dropping files', () => {
   it('adds nothing to the card of a grid that does not take files', () => {
     render(<FileDropGrid />);
     expect(card().querySelector('.fileDrop')).not.toBeInTheDocument();
+    expect(card()).not.toHaveClass('takesFiles');
   });
 });

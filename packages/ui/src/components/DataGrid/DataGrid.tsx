@@ -831,7 +831,13 @@ export function DataGrid<Row extends RowData>({
 
   return (
     <section
-      className={fill ? `${styles.card} ${styles.fill}` : styles.card}
+      className={[
+        styles.card,
+        fill ? styles.fill : undefined,
+        onFilesDrop ? styles.takesFiles : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       aria-labelledby={headingId}
       ref={fileDrop.cardRef}
       {...fileDrop.handlers}

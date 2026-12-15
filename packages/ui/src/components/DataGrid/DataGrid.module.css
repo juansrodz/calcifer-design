@@ -3,7 +3,6 @@
  * its rows; the scroll area stops growing at its max-height and scrolls from there.
  */
 .card {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1141,6 +1140,12 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* The row count keeps to the end, whether or not the selection count sits before it. */
 .rowCount {
   margin-inline-start: auto;
+}
+
+/* A card that takes files holds the overlay, and keeps its stacking inside. */
+.takesFiles {
+  position: relative;
+  isolation: isolate;
 }
 
 /* Over the whole card, above the pinned cells, while files are dragged in. It takes no pointer
