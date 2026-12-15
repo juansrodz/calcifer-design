@@ -54,6 +54,24 @@ export interface DataGridLabels {
   columnDropped: (columnName: string, position: number, count: number) => string;
   /** Announced as a move is cancelled, with the place the column is back at. */
   columnMoveCancelled: (columnName: string, position: number, count: number) => string;
+  /** The grip column's header, which shows nothing but needs a name. */
+  moveRowsColumn: string;
+  /** Names a row's grip, the button that picks the row up to drop it onto another row. */
+  moveRow: (rowLabel: string) => string;
+  /** Describes every row grip: how to drop rows onto another row with the keyboard. */
+  moveRowInstructions: string;
+  /** Names the rows being dragged in the announcements: the row's label, or how many rows. */
+  draggedRows: (rowLabel: string, count: number) => string;
+  /** Announced as rows are picked up; `draggedRows` is what that key makes of them. */
+  rowsPickedUp: (draggedRows: string) => string;
+  /** Announced as picked-up rows move over a row that takes them. */
+  rowDropTarget: (targetLabel: string) => string;
+  /** Announced as picked-up rows move over a row that does not take them. */
+  rowNoDropTarget: (targetLabel: string) => string;
+  /** Announced as rows are dropped onto a row that takes them. */
+  rowsDropped: (draggedRows: string, targetLabel: string) => string;
+  /** Announced as a drag ends without a drop: cancelled, or over a row that does not take them. */
+  rowMoveCancelled: (draggedRows: string) => string;
   rowCount: (count: number) => string;
   loadedRowCount: (loaded: number, total: number) => string;
   /** Client mode while filters or search are active: the rows shown of every row. */
@@ -162,6 +180,16 @@ export const defaultDataGridLabels: DataGridLabels = {
     `${columnName} dropped at position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
   columnMoveCancelled: (columnName, position, count) =>
     `Move cancelled. ${columnName} is back at position ${numberFormat.format(position)} of ${numberFormat.format(count)}.`,
+  moveRowsColumn: 'Move',
+  moveRow: (rowLabel) => `Move ${rowLabel}`,
+  moveRowInstructions:
+    'To drop rows onto another row, press Space to pick them up, use the up and down arrow keys to choose a row, then press Space to drop them or Escape to cancel.',
+  draggedRows: (rowLabel, count) => (count === 1 ? rowLabel : `${numberFormat.format(count)} rows`),
+  rowsPickedUp: (draggedRows) => `Picked up ${draggedRows}.`,
+  rowDropTarget: (targetLabel) => `Over ${targetLabel}.`,
+  rowNoDropTarget: (targetLabel) => `Cannot drop on ${targetLabel}.`,
+  rowsDropped: (draggedRows, targetLabel) => `Dropped ${draggedRows} on ${targetLabel}.`,
+  rowMoveCancelled: (draggedRows) => `Cancelled moving ${draggedRows}.`,
   rowCount: (count) => `${numberFormat.format(count)} ${count === 1 ? 'row' : 'rows'}`,
   loadedRowCount: (loaded, total) =>
     `Showing ${numberFormat.format(loaded)} of ${numberFormat.format(total)} rows`,
