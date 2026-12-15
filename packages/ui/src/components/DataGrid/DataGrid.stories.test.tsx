@@ -1,9 +1,15 @@
 import { composeStories } from '@storybook/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe, axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
+import {
+  enterGrip,
+  findDragLiveRegion,
+  installDragLabelRects,
+  installRowRects,
+} from '../../../test/rowDragRects';
 import * as stories from './DataGrid.stories';
 import { makeInventoryRows } from './fixtures';
 
@@ -20,6 +26,9 @@ const {
   MoreMenu,
   Export: ExportGrid,
   ServerSaving,
+  DragRowsToFolders,
+  DropFiles,
+  ServerDragRows,
 } = composedStories;
 
 /** The text of one column's cell in each rendered body row, top to bottom. */
@@ -31,6 +40,28 @@ function textOfEachRow(columnName: string): string[] {
     .getAllByRole('row')
     .filter((row) => row.closest('tbody') !== null)
     .map((row) => within(row).queryAllByRole('gridcell')[columnIndex]?.textContent ?? '');
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/**
+ * Picks a row up by its grip, moves one row with an arrow key and drops it there. dnd-kit listens
+ * for the keys a task after the pick-up, so each step waits for its announcement.
+ */
+async function dropByKeyboard(
+  user: User,
+  rowName: string,
+  arrowKey: 'ArrowUp' | 'ArrowDown',
+  targetName: string,
+) {
+  const region = await findDragLiveRegion();
+  await enterGrip(user, rowName);
+  await user.keyboard(' ');
+  await waitFor(() => expect(region).toHaveTextContent('Picked up'));
+  await user.keyboard(`{${arrowKey}}`);
+  await waitFor(() => expect(region).toHaveTextContent(`Over ${targetName}.`));
+  await user.keyboard(' ');
+  await waitFor(() => expect(region).toHaveTextContent(/^Dropped /));
 }
 
 let restoreElementSize: () => void;
@@ -68,6 +99,154 @@ describe('DataGrid stories', () => {
     expect(Object.keys(composedStories)).toEqual(
       expect.arrayContaining(['SavedFilters', 'MoreMenu', 'Export', 'ServerSaving']),
     );
+  });
+
+  // The dragging stories, each one in the axe check above.
+  it('composes the dragging stories', () => {
+    expect(Object.keys(composedStories)).toEqual(
+      expect.arrayContaining(['DragRowsToFolders', 'DropFiles', 'ServerDragRows']),
+    );
+  });
+
+  describe('dragging rows', () => {
+    let restoreRowRects: () => void;
+    let restoreLabelRects: () => void;
+
+    beforeEach(() => {
+      restoreRowRects = installRowRects();
+      restoreLabelRects = installDragLabelRects();
+    });
+
+    afterEach(() => {
+      restoreLabelRects();
+      restoreRowRects();
+    });
+
+    it('the drag rows to folders story moves the selected files into a folder from the keyboard', async () => {
+      const user = userEvent.setup();
+      render(<DragRowsToFolders />);
+      expect(screen.getByRole('gridcell', { name: 'Document 2.pdf' })).toBeInTheDocument();
+
+      // Documents 2 and 3 are selected: one grip carries both, and Folder 1 is one row up.
+      await dropByKeyboard(user, 'Document 2.pdf', 'ArrowUp', 'Folder 1');
+
+      expect(screen.getByText('Moved 2 files to Folder 1.')).toBeInTheDocument();
+      expect(screen.queryByRole('gridcell', { name: 'Document 2.pdf' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('gridcell', { name: 'Document 3.pdf' })).not.toBeInTheDocument();
+      expect(textOfEachRow('Size')[0]).toBe('2 files');
+      expect(screen.queryByRole('checkbox', { checked: true })).not.toBeInTheDocument();
+    });
+
+    it('the drag rows to folders story refuses a drop on a file', async () => {
+      const user = userEvent.setup();
+      render(<DragRowsToFolders />);
+      const region = await findDragLiveRegion();
+      await enterGrip(user, 'Document 3.pdf');
+      await user.keyboard(' ');
+      await waitFor(() => expect(region).toHaveTextContent('Picked up'));
+      // Document 4.pdf is a file, so it takes nothing.
+      await user.keyboard('{ArrowDown}');
+      await waitFor(() => expect(region).toHaveTextContent('Cannot drop on Document 4.pdf.'));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('gridcell', { name: 'Document 3.pdf' })).toBeInTheDocument();
+    });
+
+    it('the server drag rows story leaves its rows alone when the move fails, and moves them once it works', async () => {
+      // The mock back end answers after 400 ms of real time: room for a loaded machine.
+      const serverWait = { timeout: 5000 };
+      const user = userEvent.setup();
+      render(<ServerDragRows />);
+      await screen.findByRole('gridcell', { name: 'Document 2.pdf' }, serverWait);
+      await user.click(screen.getByRole('switch', { name: 'The server refuses moves' }));
+
+      await dropByKeyboard(user, 'Document 2.pdf', 'ArrowUp', 'Folder 1');
+      expect(
+        await screen.findByText(
+          'Could not move 1 file to Folder 1: The server refused the move.',
+          {},
+          serverWait,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByRole('gridcell', { name: 'Document 2.pdf' })).toBeInTheDocument();
+      expect(textOfEachRow('Size')[0]).toBe('—');
+
+      await user.click(screen.getByRole('switch', { name: 'The server refuses moves' }));
+      await dropByKeyboard(user, 'Document 2.pdf', 'ArrowUp', 'Folder 1');
+      expect(
+        await screen.findByText('Moved 1 file to Folder 1.', {}, serverWait),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('gridcell', { name: 'Document 2.pdf' })).not.toBeInTheDocument();
+      expect(textOfEachRow('Size')[0]).toBe('1 file');
+    }, 30000);
+  });
+
+  it('the drag rows to folders story moves the selected files from its Move to dialog', async () => {
+    const user = userEvent.setup();
+    render(<DragRowsToFolders />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Move to' });
+    expect(within(dialog).getByText('Choose a folder for 2 files.')).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('button', { name: /^Folder / })
+        .map((folder) => folder.textContent),
+    ).toEqual(Array.from({ length: 10 }, (_unused, index) => `Folder ${index * 4 + 1}`));
+    expect(await axeDocument()).toHaveNoViolations();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Folder 5' }));
+    expect(screen.getByText('Moved 2 files to Folder 5.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('gridcell', { name: 'Document 2.pdf' })).not.toBeInTheDocument();
+    expect(textOfEachRow('Size')[textOfEachRow('Name').indexOf('Folder 5')]).toBe('2 files');
+  });
+
+  it("the drag rows to folders story's Move to waits for files to move", async () => {
+    const user = userEvent.setup();
+    render(<DragRowsToFolders />);
+    for (const checkbox of screen.getAllByRole('checkbox', { checked: true })) {
+      await user.click(checkbox);
+    }
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Move to…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('the drop files story adds the files dropped on the card, and the ones its Upload button picks', async () => {
+    const user = userEvent.setup();
+    render(<DropFiles />);
+    const card = screen.getByRole('region', { name: 'Files' });
+    const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    const dataTransfer = { types: ['Files'], files: [notes], dropEffect: 'none' };
+
+    fireEvent.dragEnter(card, { dataTransfer });
+    expect(screen.getByText('Drop files')).toBeInTheDocument();
+    fireEvent.drop(card, { dataTransfer });
+    expect(screen.queryByText('Drop files')).not.toBeInTheDocument();
+    expect(screen.getByText('Added notes.txt.')).toBeInTheDocument();
+    // The newest file is first, with its own size and kind.
+    expect(textOfEachRow('Name')[0]).toBe('notes.txt');
+    expect(textOfEachRow('Size')[0]).toBe('1 KB');
+
+    // The button opens the file picker; choosing files there adds them the same way.
+    const picker = vi
+      .spyOn(HTMLInputElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    try {
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+      expect(picker).toHaveBeenCalledTimes(1);
+    } finally {
+      picker.mockRestore();
+    }
+    const chosen = new File(['plan'], 'plan.pdf', { type: 'application/pdf' });
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (fileInput === null) throw new Error('the story has no file input');
+    await user.upload(fileInput, chosen);
+    expect(screen.getByText('Added plan.pdf.')).toBeInTheDocument();
+    expect(textOfEachRow('Name').slice(0, 2)).toEqual(['plan.pdf', 'notes.txt']);
   });
 
   it('the saved filters story opens on its default filter and applies the other, layout and all', async () => {

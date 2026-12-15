@@ -35,3 +35,23 @@ export function useGridEntries<Row extends { id: string }>(
     );
   }, [rows, openIdsKey]);
 }
+
+/**
+ * The entries the virtualiser keeps mounted out of view: the focused one, and the row being dragged,
+ * whose grip carries the drag.
+ */
+export function pinnedEntryIndexesOf<Row extends { id: string }>(
+  focusedEntryIndex: number,
+  draggedRowId: string | null,
+  entries: readonly GridEntry<Row>[],
+): Set<number> {
+  const pinned = new Set<number>();
+  if (focusedEntryIndex >= 0) pinned.add(focusedEntryIndex);
+  if (draggedRowId !== null) {
+    const draggedIndex = entries.findIndex(
+      (entry) => entry.kind === 'row' && entry.row.id === draggedRowId,
+    );
+    if (draggedIndex >= 0) pinned.add(draggedIndex);
+  }
+  return pinned;
+}

@@ -68,8 +68,8 @@ export interface GridFilterRowProps<Row extends RowData> {
 
 /**
  * The filter strip, the second row of the header band and keyboard row 1: a cell for every column,
- * holding the column's text or choice filter, or nothing for the checkbox, expand and row actions
- * columns and for columns without a filter.
+ * holding the column's text or choice filter, or nothing for the checkbox, expand, grip and row
+ * actions columns and for columns without a filter.
  */
 export function GridFilterRow<Row extends RowData>({
   headers,

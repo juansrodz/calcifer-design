@@ -1356,6 +1356,60 @@ const expectations: ReadonlyArray<Expectation> = [
     lacks: ['border'],
   },
   {
+    // A row drag's target: accent edges inside the row, drawn by every cell as inset shadows,
+    // so no browser has to outline a row.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^\.row\[data-drop-target\] > \.cell \{([^}]*)\}/m,
+    contains: [
+      'inset 0 var(--focus-ring-width) 0 var(--color-accent)',
+      'inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent)',
+      'box-shadow: var(--drop-edges);',
+    ],
+    lacks: ['outline'],
+  },
+  {
+    // Nor does the row itself draw an outline.
+    file: 'components/DataGrid/DataGrid.module.css',
+    contains: [],
+    lacks: [/^\.row\[data-drop-target\] \{/m],
+  },
+  {
+    // Forced colours drop those shadows, so there each cell outlines its part in the highlight
+    // colour.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-drop-target\] > \.cell \{([^}]*)\}/m,
+    contains: ['outline: var(--focus-ring-width) solid Highlight;'],
+    lacks: [],
+  },
+  {
+    // Under forced colours the rows a drag carries keep a dashed edge in the text colour, and the
+    // label and its count a border.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{([^}]*)\}/m,
+    contains: ['outline: 1px dashed CanvasText;'],
+    lacks: [],
+  },
+  {
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.rowDragCopy,\n {2}\.rowDragCount \{([^}]*)\}/m,
+    contains: ['border: 1px solid CanvasText;'],
+    lacks: [],
+  },
+  {
+    // Over a drag of files the overlay keeps its dashed edge in the highlight colour and no tint;
+    // the badge opts out of forced colours so no backplate hides its text.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.fileDrop \{([^}]*)\}/m,
+    contains: ['border-color: Highlight;', 'background: transparent;'],
+    lacks: [],
+  },
+  {
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.fileDrop \{[^}]*\}\n\n {2}\.fileDropBadge \{([^}]*)\}/m,
+    contains: ['forced-color-adjust: none;', 'background: Highlight;', 'color: HighlightText;'],
+    lacks: [],
+  },
+  {
     file: 'components/DatePicker/DatePicker.module.css',
     rule: /^\.day\[aria-selected='true'\] \{([^}]*)\}/m,
     contains: ['background: var(--color-selected);', 'color: var(--color-selected-text);'],

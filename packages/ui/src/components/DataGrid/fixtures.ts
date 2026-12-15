@@ -73,6 +73,8 @@ export interface FileRow {
   kind: 'folder' | 'file';
   size: number;
   modified: string;
+  /** How many files a folder holds; 0 for a file. */
+  itemCount: number;
 }
 
 export function makeFileRows(count: number): FileRow[] {
@@ -84,6 +86,7 @@ export function makeFileRows(count: number): FileRow[] {
       kind,
       size: kind === 'folder' ? 0 : ((index * 53) % 900) * 1024 + 2048,
       modified: `2026-09-${String((index % 28) + 1).padStart(2, '0')}`,
+      itemCount: 0,
     };
   });
 }
@@ -210,6 +213,66 @@ export function createMockInventoryServer({
   }
 
   return { fetchPage };
+}
+
+export interface MockFileServerOptions {
+  /** How many entries the server holds. */
+  total: number;
+  /** How long each fetch and move takes. Defaults to none. */
+  delayMs?: number;
+}
+
+export interface FilePage {
+  rows: FileRow[];
+  /** How many entries the server holds now. */
+  total: number;
+}
+
+/**
+ * A stand-in back end for a file list: it pages entries and moves files into a folder, which counts
+ * them. While `setMovesFail(true)` is on, a move rejects and changes nothing.
+ */
+export function createMockFileServer({ total, delayMs = 0 }: MockFileServerOptions) {
+  let entries = makeFileRows(total);
+  let movesFail = false;
+  const pause = () => new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+
+  async function fetchRows({
+    offset,
+    limit,
+  }: {
+    offset: number;
+    limit: number;
+  }): Promise<FilePage> {
+    await pause();
+    const rows = entries.slice(offset, offset + limit).map((entry) => ({ ...entry }));
+    return { rows, total: entries.length };
+  }
+
+  async function moveRows({
+    rowIds,
+    folderId,
+  }: {
+    rowIds: string[];
+    folderId: string;
+  }): Promise<void> {
+    await pause();
+    if (movesFail) throw new Error('The server refused the move');
+    const movedIds = new Set(rowIds);
+    entries = entries
+      .filter((entry) => !movedIds.has(entry.id))
+      .map((entry) =>
+        entry.id === folderId ? { ...entry, itemCount: entry.itemCount + movedIds.size } : entry,
+      );
+  }
+
+  return {
+    fetchRows,
+    moveRows,
+    setMovesFail: (fails: boolean) => {
+      movesFail = fails;
+    },
+  };
 }
 
 export interface FlakyGridStorageOptions {

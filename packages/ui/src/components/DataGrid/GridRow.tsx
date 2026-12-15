@@ -1,5 +1,5 @@
 import { flexRender, type Row as TableRow, type RowData } from '@tanstack/react-table';
-import type { MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
 import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import { textValueOf, type DataGridColumnDef, type DataGridFeatures } from './columns';
@@ -31,7 +31,7 @@ function isRowEvent(event: MouseEvent<HTMLElement>): boolean {
   return control === null || control === cell || !cell.contains(control);
 }
 
-/** The checkbox and expand cells take every click in them as a toggle, not as a row click. */
+/** The checkbox, expand and grip cells take every click in them as their own, not a row click. */
 function isRowClick(event: MouseEvent<HTMLElement>): boolean {
   return isRowEvent(event) && !rowCellOf(event)?.hasAttribute('data-toggle-cell');
 }
@@ -80,6 +80,19 @@ export interface GridRowExpander {
   onToggle: () => void;
 }
 
+export interface GridRowDragging {
+  /** Replaces `measureRef` on the `<tr>`: the virtualiser's measuring and the drag's own. */
+  rowRef: (element: HTMLTableRowElement | null) => void;
+  /** The row is among the rows a drag carries. */
+  dragged: boolean;
+  /** A drag is over the row, and the row takes the dragged rows. */
+  dropTarget: boolean;
+  /** The grip cell's content. */
+  grip: ReactNode;
+  /** Runs before the grid's own key handling on the grip cell. */
+  onGripCellKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
 export interface GridRowProps<Row extends RowData> {
   row: TableRow<DataGridFeatures, Row>;
   /** The row's place among the grid's entries; its keyboard row is `firstEntryRow` more. */
@@ -99,6 +112,8 @@ export interface GridRowProps<Row extends RowData> {
   checkbox?: GridRowCheckbox;
   /** The expand column's cell; absent without expandable rows. */
   expander?: GridRowExpander;
+  /** The grip cell, after the expand column, and the row's drag state; absent without dragging. */
+  drag?: GridRowDragging;
   /** Fills the row actions column at the end; absent without one. */
   renderRowActions?: (row: Row) => ReactNode;
   getCellProps: GetCellProps;
@@ -110,7 +125,7 @@ export interface GridRowProps<Row extends RowData> {
 
 /**
  * One body row: the checkbox cell when rows are selectable, the expand cell when they expand, the
- * row's own cells, then the row actions cell.
+ * grip cell when they drag, the row's own cells, then the row actions cell.
  */
 export function GridRow<Row extends RowData>({
   row,
@@ -124,6 +139,7 @@ export function GridRow<Row extends RowData>({
   clickable,
   checkbox,
   expander,
+  drag,
   renderRowActions,
   getCellProps,
   onClick,
@@ -133,15 +149,17 @@ export function GridRow<Row extends RowData>({
   const rowIndex = entryIndex + firstEntryRow;
   const selecting = checkbox !== undefined;
   const expandColumn = selecting ? 1 : 0;
+  const dragColumn = expandColumn + (expander ? 1 : 0);
   const cells = row.getVisibleCells();
   // With checkboxes aria-selected is the selection and the highlight is the current row;
   // without them the highlight is the only selection there is.
   let ariaSelected: boolean | undefined;
   if (selecting) ariaSelected = checkbox.selectable ? checkbox.selected : undefined;
   else ariaSelected = highlighted || undefined;
+  const dragCellProps = drag ? getCellProps(rowIndex, dragColumn) : undefined;
   return (
     <tr
-      ref={measureRef}
+      ref={drag?.rowRef ?? measureRef}
       data-index={entryIndex}
       className={styles.row}
       aria-rowindex={rowIndex + 1}
@@ -149,6 +167,8 @@ export function GridRow<Row extends RowData>({
       aria-current={selecting && highlighted ? 'true' : undefined}
       data-highlighted={highlighted ? '' : undefined}
       data-clickable={clickable ? '' : undefined}
+      data-dragged={drag?.dragged ? '' : undefined}
+      data-drop-target={drag?.dropTarget ? '' : undefined}
       onClick={onlyRowClicks(onClick)}
       onDoubleClick={onDoubleClick ? onlyRowClicks(onDoubleClick) : undefined}
       onContextMenu={onContextMenu ? onlyRowEvents(onContextMenu) : undefined}
@@ -198,6 +218,21 @@ export function GridRow<Row extends RowData>({
               <ChevronRightIcon />
             </button>
           ) : null}
+        </td>
+      ) : null}
+      {drag && dragCellProps ? (
+        <td
+          role="gridcell"
+          className={`${styles.cell} ${styles.pinnedCell} ${styles.dragCell}`}
+          aria-colindex={dragColumn + 1}
+          data-toggle-cell=""
+          {...dragCellProps}
+          onKeyDown={(event) => {
+            drag.onGripCellKeyDown(event);
+            dragCellProps.onKeyDown(event);
+          }}
+        >
+          {drag.grip}
         </td>
       ) : null}
       {cells.map((cell, columnIndex) => {

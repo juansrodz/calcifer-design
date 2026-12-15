@@ -22,7 +22,8 @@ import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
-import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
+import { GridDetailRow, GridRow, GridSpacerRow, type GridRowProps } from './GridRow';
+import { DraggableGridRow, GridRowDrag } from './GridRowDrag';
 import {
   GridErrorRow,
   GridStateRow,
@@ -39,12 +40,13 @@ import type {
   DataGridRowEvent,
   DataGridSnapshot,
 } from './types';
-import { useGridEntries, type GridEntry } from './useGridEntries';
+import { pinnedEntryIndexesOf, useGridEntries, type GridEntry } from './useGridEntries';
 import { useGridSettings, type GridSettings } from './useGridSettings';
 import { useGridHighlight } from './useGridHighlight';
 import { useGridMoreMenu } from './useGridMoreMenu';
 import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
+import { useFileDrop } from './useFileDrop';
 import { useGridQuery } from './useGridQuery';
 import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
@@ -146,11 +148,14 @@ export function DataGrid<Row extends RowData>({
   expandedRowIds,
   defaultExpandedRowIds,
   onExpandedRowIdsChange,
+  onRowDrop,
+  canDropOnRow,
   storage,
   onSettingsError,
   moreMenuItems,
   enableExport = false,
   onExport,
+  onFilesDrop,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -237,10 +242,14 @@ export function DataGrid<Row extends RowData>({
   });
   const selecting = selectionMode === 'multiple';
   const expanding = renderExpandedRow !== undefined;
-  // The checkbox and expand columns are not TanStack columns; they come before every row's own
-  // cells, the checkbox column first. The row actions column comes after them.
+  const dragging = onRowDrop !== undefined;
+  // The row whose grip carries a drag: the virtualiser keeps it mounted, as it does the focused one.
+  const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
+  // The checkbox, expand and grip columns are not TanStack columns; they come before every row's
+  // own cells, in that order. The row actions column comes after them.
   const expandColumn = selecting ? 1 : 0;
-  const columnOffset = expandColumn + (expanding ? 1 : 0);
+  const dragColumn = expandColumn + (expanding ? 1 : 0);
+  const columnOffset = dragColumn + (dragging ? 1 : 0);
   const expansion = useRowExpansion({
     expandedRowIds,
     defaultExpandedRowIds,
@@ -266,6 +275,7 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
+  const fileDrop = useFileDrop(onFilesDrop);
   // Called from event handlers only, after the settings below exist.
   const noteUserLayoutChange = () => gridSettings.noteUserLayoutChange();
   const columnLayout = useColumnLayout({
@@ -351,6 +361,21 @@ export function DataGrid<Row extends RowData>({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
+  // The scroll area less the sticky header band: the only place a pointer drag can drop rows.
+  const visibleBodyOf = useCallback(() => {
+    const scrollElement = scrollRef.current;
+    if (scrollElement === null) return null;
+    const scrollRect = scrollElement.getBoundingClientRect();
+    const top = Math.max(scrollRect.top, headRef.current?.getBoundingClientRect().bottom ?? 0);
+    return {
+      top,
+      left: scrollRect.left,
+      right: scrollRect.right,
+      bottom: scrollRect.bottom,
+      width: scrollRect.width,
+      height: Math.max(scrollRect.bottom - top, 0),
+    };
+  }, []);
   const tableRows = table.getRowModel().rows;
   const entries = useGridEntries(tableRows, expansion.expandedIds, (row) =>
     isExpandable(row.original),
@@ -533,8 +558,8 @@ export function DataGrid<Row extends RowData>({
   });
   const focusedEntryIndex = keyboard.focusedCell.rowIndex - headRowCount;
   const pinnedIndexes = useMemo(
-    () => new Set(focusedEntryIndex >= 0 ? [focusedEntryIndex] : []),
-    [focusedEntryIndex],
+    () => pinnedEntryIndexesOf(focusedEntryIndex, dragging ? draggedRowId : null, entries),
+    [focusedEntryIndex, dragging, draggedRowId, entries],
   );
 
   // Measured heights follow their row when a sort moves it. A new function would make the
@@ -623,49 +648,53 @@ export function DataGrid<Row extends RowData>({
       );
       continue;
     }
+    const rowProps: GridRowProps<Row> = {
+      row,
+      entryIndex: virtualItem.index,
+      firstEntryRow: headRowCount,
+      measureRef: virtualizer.measureElement,
+      density: shownDensity,
+      columnPlacements,
+      columnOffset,
+      highlighted: highlightedId === row.id,
+      clickable: rowsClickable,
+      checkbox: selecting
+        ? {
+            label: resolvedLabels.selectRow(rowLabelOf(row)),
+            selected: row.getIsSelected(),
+            selectable: row.getCanSelect(),
+            onCheckedChange: () => selection.toggleRowFromCheckbox(row.id),
+            onClickCapture: selection.noteCheckboxClick,
+            onCellClick: (event) => selection.toggleRow(row.id, { range: event.shiftKey }),
+          }
+        : undefined,
+      expander: expanding
+        ? {
+            expandable: isExpandable(row.original),
+            expanded: entries[virtualItem.index + 1]?.kind === 'detail',
+            label: resolvedLabels.expandRow(rowLabelOf(row)),
+            panelId: panelIdOf(row),
+            onToggle: () => expansion.toggleRow(row.id),
+          }
+        : undefined,
+      renderRowActions,
+      getCellProps: keyboard.getCellProps,
+      onClick: (event) => handleRowClick(row, event),
+      onDoubleClick: onRowDoubleClick
+        ? (event) => onRowDoubleClick(row.original, event)
+        : undefined,
+      onContextMenu: onRowContextMenu ? (event) => handleRowContextMenu(row, event) : undefined,
+    };
     bodyRows.push(
-      <GridRow
-        key={row.id}
-        row={row}
-        entryIndex={virtualItem.index}
-        firstEntryRow={headRowCount}
-        measureRef={virtualizer.measureElement}
-        density={shownDensity}
-        columnPlacements={columnPlacements}
-        columnOffset={columnOffset}
-        highlighted={highlightedId === row.id}
-        clickable={rowsClickable}
-        checkbox={
-          selecting
-            ? {
-                label: resolvedLabels.selectRow(rowLabelOf(row)),
-                selected: row.getIsSelected(),
-                selectable: row.getCanSelect(),
-                onCheckedChange: () => selection.toggleRowFromCheckbox(row.id),
-                onClickCapture: selection.noteCheckboxClick,
-                onCellClick: (event) => selection.toggleRow(row.id, { range: event.shiftKey }),
-              }
-            : undefined
-        }
-        expander={
-          expanding
-            ? {
-                expandable: isExpandable(row.original),
-                expanded: entries[virtualItem.index + 1]?.kind === 'detail',
-                label: resolvedLabels.expandRow(rowLabelOf(row)),
-                panelId: panelIdOf(row),
-                onToggle: () => expansion.toggleRow(row.id),
-              }
-            : undefined
-        }
-        renderRowActions={renderRowActions}
-        getCellProps={keyboard.getCellProps}
-        onClick={(event) => handleRowClick(row, event)}
-        onDoubleClick={
-          onRowDoubleClick ? (event) => onRowDoubleClick(row.original, event) : undefined
-        }
-        onContextMenu={onRowContextMenu ? (event) => handleRowContextMenu(row, event) : undefined}
-      />,
+      dragging ? (
+        <DraggableGridRow
+          key={row.id}
+          {...rowProps}
+          gripLabel={resolvedLabels.moveRow(rowLabelOf(row))}
+        />
+      ) : (
+        <GridRow key={row.id} {...rowProps} />
+      ),
     );
   }
   const bottomSpacerHeight = virtualItems.length
@@ -802,8 +831,16 @@ export function DataGrid<Row extends RowData>({
 
   return (
     <section
-      className={fill ? `${styles.card} ${styles.fill}` : styles.card}
+      className={[
+        styles.card,
+        fill ? styles.fill : undefined,
+        onFilesDrop ? styles.takesFiles : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       aria-labelledby={headingId}
+      ref={fileDrop.cardRef}
+      {...fileDrop.handlers}
     >
       <GridCardHeader
         heading={heading}
@@ -874,6 +911,7 @@ export function DataGrid<Row extends RowData>({
           data-max-content={allColumnsFixed ? '' : undefined}
           data-select-column={selecting ? '' : undefined}
           data-expand-column={expanding ? '' : undefined}
+          data-drag-column={dragging ? '' : undefined}
           data-actions-column={renderRowActions ? '' : undefined}
           // The chevron turns with the computed direction, which a stylesheet can set as well.
           data-rtl={rightToLeft ? '' : undefined}
@@ -912,6 +950,7 @@ export function DataGrid<Row extends RowData>({
                     : undefined
                 }
                 expandLabel={expanding ? resolvedLabels.expandColumn : undefined}
+                dragLabel={dragging ? resolvedLabels.moveRowsColumn : undefined}
                 rowActions={
                   renderRowActions
                     ? { header: rowActionsHeader, label: resolvedLabels.rowActions }
@@ -956,7 +995,22 @@ export function DataGrid<Row extends RowData>({
                 firstEntryRow={headRowCount}
               />
             ) : null}
-            {bodyRows}
+            {onRowDrop ? (
+              <GridRowDrag
+                rows={tableRows}
+                rowLabelOf={rowLabelOf}
+                selectedIds={selection.selectedIds}
+                canDropOnRow={canDropOnRow}
+                onRowDrop={onRowDrop}
+                onDragRowChange={setDraggedRowId}
+                labels={resolvedLabels}
+                visibleBodyOf={visibleBodyOf}
+              >
+                {bodyRows}
+              </GridRowDrag>
+            ) : (
+              bodyRows
+            )}
             {bottomSpacerHeight > 0 ? (
               <GridSpacerRow height={bottomSpacerHeight} columnCount={columnCount} />
             ) : null}
@@ -983,6 +1037,11 @@ export function DataGrid<Row extends RowData>({
           <span className={styles.rowCount}>{rowCountText}</span>
         </footer>
       )}
+      {fileDrop.over ? (
+        <div className={styles.fileDrop} aria-hidden="true">
+          <span className={styles.fileDropBadge}>{resolvedLabels.dropFiles}</span>
+        </div>
+      ) : null}
     </section>
   );
 }

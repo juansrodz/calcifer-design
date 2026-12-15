@@ -76,17 +76,19 @@
   max-height: none;
 }
 
-/*
- * The widths of the checkbox, expand and row actions columns, and the room they leave at the
- * table's ends for the pinned columns: the checkbox and expand columns at the start, the row
- * actions column at the end. Every pinned cell adds its own offset to them in a calc(), so with no
- * such column they are 0px, not 0.
- */
+/* The widths of the checkbox, expand, grip and row actions columns, and the room each leaves for
+   pinned cells: 0px (not 0, for the cells' calc()) until the grid marks the column. */
 .table {
   --data-grid-select-size: calc(var(--space-2) * 5);
   --data-grid-expand-size: calc(var(--space-5) + var(--space-1));
+  --data-grid-drag-size: calc(var(--space-5) + var(--space-1));
   --data-grid-actions-size: calc(var(--space-5) * 3);
-  --data-grid-leading-size: 0px;
+  --data-grid-select-room: 0px;
+  --data-grid-expand-room: 0px;
+  --data-grid-drag-room: 0px;
+  --data-grid-leading-size: calc(
+    var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room)
+  );
   --data-grid-trailing-size: 0px;
 
   width: 100%;
@@ -95,18 +97,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The grid marks which of those columns it renders; the start's room is the checkbox column's, the
-   expand column's, or both. */
+/* The grid marks which of those columns it renders. */
 .table[data-select-column] {
-  --data-grid-leading-size: var(--data-grid-select-size);
+  --data-grid-select-room: var(--data-grid-select-size);
 }
 
 .table[data-expand-column] {
-  --data-grid-leading-size: var(--data-grid-expand-size);
+  --data-grid-expand-room: var(--data-grid-expand-size);
 }
 
-.table[data-select-column][data-expand-column] {
-  --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+.table[data-drag-column] {
+  --data-grid-drag-room: var(--data-grid-drag-size);
 }
 
 .table[data-actions-column] {
@@ -545,10 +546,10 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 /*
- * Pinned columns stay in place while the grid scrolls sideways: the checkbox and expand columns at
- * the start, the row actions column at the end. A sticky cell must cover what passes under it, so
- * it paints the card's surface and the row's tint is laid over that. The doubled selectors outrank
- * the outer-column padding above.
+ * Pinned columns stay in place while the grid scrolls sideways: the checkbox, expand and grip
+ * columns at the start, the row actions column at the end. A sticky cell must cover what passes
+ * under it, so it paints the card's surface and the row's tint is laid over that. The doubled
+ * selectors outrank the outer-column padding above.
  */
 .headerCell.pinnedHeader,
 .filterCell.pinnedFilter,
@@ -637,25 +638,137 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* The expand column: its button and a little room, 1.75rem (about 28px), after any checkboxes. */
 .headerCell.expandHeader,
 .cell.expandCell {
-  inset-inline-start: 0;
+  inset-inline-start: var(--data-grid-select-room);
   width: var(--data-grid-expand-size);
   min-width: var(--data-grid-expand-size);
   max-width: var(--data-grid-expand-size);
 }
 
-.selectHeader + .expandHeader,
-.selectCell + .expandCell {
-  inset-inline-start: var(--data-grid-select-size);
+/* The grip column: the same 1.75rem, after any checkbox and expand columns. */
+.headerCell.dragHeader,
+.cell.dragCell {
+  inset-inline-start: calc(var(--data-grid-select-room) + var(--data-grid-expand-room));
+  width: var(--data-grid-drag-size);
+  min-width: var(--data-grid-drag-size);
+  max-width: var(--data-grid-drag-size);
 }
 
-/* The strip's cells under the checkbox and expand columns, which take their width from the header
-   cells above them. Two of them are the checkbox column, then the expand column after it. */
+/* The strip's cells under the leading columns take their width from the header cells above and
+   sit after whichever leading columns come before them. */
 .filterCell.leadingFilter {
   inset-inline-start: 0;
 }
 
 .leadingFilter + .leadingFilter {
   inset-inline-start: var(--data-grid-select-size);
+}
+
+.leadingFilter + .leadingFilter + .leadingFilter {
+  inset-inline-start: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+}
+
+.table:not([data-select-column]) .leadingFilter + .leadingFilter {
+  inset-inline-start: var(--data-grid-expand-size);
+}
+
+/*
+ * A row's grip: a native button the grid's control tab order owns, always shown. The pointer picks
+ * a row up by it, so it takes no touch scrolling.
+ */
+.dragGrip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragGrip:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.dragGrip svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+@media (forced-colors: active) {
+  .dragGrip {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: ButtonText;
+  }
+}
+
+/* The rows a drag carries fade while it lasts. */
+.row[data-dragged] {
+  opacity: 0.55;
+}
+
+/* The label that follows a row drag, portalled out of the table, in the column copy's style: the
+   grip, the grabbed row's label and, for several rows, how many. */
+.rowDragCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  max-inline-size: var(--size-drawer);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: grabbing;
+}
+
+.rowDragCopy > svg {
+  flex: none;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  color: var(--color-text-subtle);
+}
+
+.rowDragLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowDragCount {
+  flex: none;
+  min-inline-size: var(--space-5);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* Forced colours keep the faded rows faded and dash their edges, and give the label and its count
+   a border. */
+@media (forced-colors: active) {
+  .row[data-dragged] {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    outline: 1px dashed CanvasText;
+    outline-offset: -1px;
+  }
+
+  .rowDragCopy,
+  .rowDragCount {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border: 1px solid CanvasText;
+  }
 }
 
 .expandButton {
@@ -801,6 +914,19 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   color: var(--color-selected-soft-text);
 }
 
+/* The row a drag would drop onto: accent edges just inside it. Its cells draw them, as no row
+   outline shows under sticky pinned cells, nor in every browser. */
+.row[data-drop-target] > .cell {
+  --drop-edges:
+    inset 0 var(--focus-ring-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+  --drop-edges-with-start: inset var(--focus-ring-width) 0 0 var(--color-accent), var(--drop-edges);
+  --drop-edges-with-end:
+    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent), var(--drop-edges);
+
+  box-shadow: var(--drop-edges);
+}
+
 /*
  * Compact cells keep to one line; the full text is the cell's title. Pinned cells keep their own
  * width and let their controls' focus rings show.
@@ -817,6 +943,32 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The end cells add the row's sides. */
+.row[data-drop-target] > .cell:first-child {
+  box-shadow: var(--drop-edges-with-start);
+}
+
+.row[data-drop-target] > .cell:last-child {
+  box-shadow: var(--drop-edges-with-end);
+}
+
+.table[data-rtl] .row[data-drop-target] > .cell:last-child {
+  box-shadow: var(--drop-edges-with-start);
+}
+
+.table[data-rtl] .row[data-drop-target] > .cell:first-child {
+  box-shadow: var(--drop-edges-with-end);
+}
+
+/* Forced colours drop the cells' edges, so each outlines its own part of the row. */
+@media (forced-colors: active) {
+  .row[data-drop-target] > .cell {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
 }
 
 /* The message fills the body's width, centred, under the header band. */
@@ -973,4 +1125,59 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* The row count keeps to the end, whether or not the selection count sits before it. */
 .rowCount {
   margin-inline-start: auto;
+}
+
+/* A card that takes files holds the overlay, and keeps its stacking inside. */
+.takesFiles {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Over the whole card, above the pinned cells, while files are dragged in. It takes no pointer
+   events, so the drag keeps reaching the card's own elements. */
+.fileDrop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-width: var(--border-width-emphasis);
+  border-style: dashed;
+  border-color: var(--color-accent);
+  border-radius: inherit;
+  background: var(--color-accent-wash);
+  pointer-events: none;
+}
+
+.fileDropBadge {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-accent-text);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-label);
+}
+
+/* Forced colours drop the tint and the accent: the border and the badge take the highlight colour.
+   The badge opts out of the browser's recolouring, whose backplate hid its text. */
+@media (forced-colors: active) {
+  .fileDrop {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border-color: Highlight;
+    background: transparent;
+  }
+
+  .fileDropBadge {
+    forced-color-adjust: none;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    border: 1px solid Highlight;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    background: Highlight;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: HighlightText;
+  }
 }
