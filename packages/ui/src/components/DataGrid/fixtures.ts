@@ -229,9 +229,8 @@ export interface FilePage {
 }
 
 /**
- * A stand-in for a back end that holds a file list. It returns the entries from an offset, and
- * moves files into a folder, which then counts them. While `setMovesFail(true)` is on, a move
- * rejects and changes nothing.
+ * A stand-in back end for a file list: it pages entries and moves files into a folder, which counts
+ * them. While `setMovesFail(true)` is on, a move rejects and changes nothing.
  */
 export function createMockFileServer({ total, delayMs = 0 }: MockFileServerOptions) {
   let entries = makeFileRows(total);

@@ -387,8 +387,8 @@ describe('@calcifer-design/ui dist', () => {
     );
   });
 
-  // Release 5's drag and drop props are optional, so an app that sets none of them compiles as
-  // before; the labels they add ship with an English default each, and each is in the label type.
+  // The dragging props are optional, so an app that sets none compiles as before; each label they
+  // add ships with an English default and is in the label type.
   it('declares the DataGrid dragging props and ships the labels they add', async () => {
     const gridTypes = await readFile(path.join(distRoot, 'components/DataGrid/types.d.ts'), 'utf8');
     for (const prop of ['onRowDrop', 'canDropOnRow', 'onFilesDrop']) {

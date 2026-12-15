@@ -53,9 +53,8 @@ export function dragOverlay(): HTMLElement | undefined {
 }
 
 /**
- * dnd-kit measures the floating label, the overlay's only child, as the drag's rect. It is 24px
- * tall at the top of the grabbed row, shorter than a row, so a drag that is not centred on a row
- * shows.
+ * Measures the floating label, which dnd-kit takes as the drag's rect, 24px tall at the grabbed
+ * row's top, so a drag not centred on a row shows. Returns a function that puts it back.
  */
 export function installDragLabelRects(): () => void {
   const elementPrototype = HTMLElement.prototype;

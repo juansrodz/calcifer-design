@@ -74,9 +74,8 @@ export interface GridHeaderRowReorder extends Pick<
 }
 
 /**
- * The header row, keyboard row 0: the select-all cell when rows are selectable, the expand column's
- * header when they expand, the grip column's when they drag, the columns' own headers, then the row
- * actions header.
+ * The header row, keyboard row 0: the select-all, expand and grip headers when the grid has those
+ * columns, the columns' own headers, then the row actions header.
  */
 export function GridHeaderRow<Row extends RowData>({
   headers,

@@ -27,9 +27,8 @@ function verticalCentreOf(rect: ClientRect): number {
 
 /* eslint-disable id-length -- dnd-kit's coordinates are named "x" and "y" */
 /**
- * Moves a keyboard drag to the next row down (ArrowDown) or up (ArrowUp), by the rows' tops, so
- * that its centre lands on that row's centre. Rows not measured yet are skipped, and at the first
- * or last row the drag stays. Returns the drag's new top left, which is what dnd-kit asks for.
+ * Moves a keyboard drag to the centre of the next row down or up, skipping unmeasured rows and
+ * staying put at either end. Returns the drag's new top left, as dnd-kit asks.
  */
 export const rowKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
   if (event.code !== KeyboardCode.Down && event.code !== KeyboardCode.Up) return undefined;

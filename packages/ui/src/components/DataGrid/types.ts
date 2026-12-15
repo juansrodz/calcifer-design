@@ -322,11 +322,8 @@ export interface DataGridProps<Row extends RowData> {
   /** Server mode's Export: what to export, for the app to fetch and save. Ignored in client mode. */
   onExport?: (request: DataGridExportRequest) => void;
   /**
-   * Takes files dragged in from the desktop. While files are over the card, a dashed accent
-   * overlay with a "Drop files" badge (`labels.dropFiles`) covers it, and a drop hands the files
-   * over here. A drag of anything else (text, a link or an image from the page) does not trigger
-   * it. The overlay is an enhancement for the pointer: keep an upload button as well, for people
-   * who use the keyboard.
+   * Takes files dragged in from the desktop, with a "Drop files" overlay while they are over the
+   * card; drags from the page are ignored. Pointer only, so keep an upload button for the keyboard.
    */
   onFilesDrop?: (files: File[]) => void;
   labels?: Partial<DataGridLabels>;

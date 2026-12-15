@@ -76,13 +76,8 @@
   max-height: none;
 }
 
-/*
- * The widths of the checkbox, expand, grip and row actions columns, and the room they leave at the
- * table's ends for the pinned columns: the checkbox, expand and grip columns at the start, the row
- * actions column at the end. Every pinned cell adds its own offset to them in a calc(), so with no
- * such column they are 0px, not 0. Each leading column's room is 0px until the grid marks it, and
- * the start's room is the sum of the three.
- */
+/* The widths of the checkbox, expand, grip and row actions columns, and the room each leaves for
+   pinned cells: 0px (not 0, for the cells' calc()) until the grid marks the column. */
 .table {
   --data-grid-select-size: calc(var(--space-2) * 5);
   --data-grid-expand-size: calc(var(--space-5) + var(--space-1));
@@ -658,9 +653,8 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   max-width: var(--data-grid-drag-size);
 }
 
-/* The strip's cells under the checkbox, expand and grip columns, which take their width from the
-   header cells above them. Each follows the leading columns before it: the second follows the
-   checkbox column, or the expand column when there is none, and the third follows both. */
+/* The strip's cells under the leading columns take their width from the header cells above and
+   sit after whichever leading columns come before them. */
 .filterCell.leadingFilter {
   inset-inline-start: 0;
 }
