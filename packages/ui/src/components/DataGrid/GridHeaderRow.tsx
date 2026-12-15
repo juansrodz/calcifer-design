@@ -57,6 +57,8 @@ export interface GridHeaderRowProps<Row extends RowData> {
   selectAll?: GridHeaderSelectAll;
   /** The expand column's unseen name; absent without expandable rows. */
   expandLabel?: string;
+  /** The grip column's unseen name; absent without row dragging. */
+  dragLabel?: string;
   /** The row actions column's header cell; absent without one. */
   rowActions?: GridHeaderRowActions;
   /** Lets the user move the unpinned columns; absent unless the grid enables it. */
@@ -73,7 +75,8 @@ export interface GridHeaderRowReorder extends Pick<
 
 /**
  * The header row, keyboard row 0: the select-all cell when rows are selectable, the expand column's
- * header when they expand, the columns' own headers, then the row actions header.
+ * header when they expand, the grip column's when they drag, the columns' own headers, then the row
+ * actions header.
  */
 export function GridHeaderRow<Row extends RowData>({
   headers,
@@ -84,11 +87,13 @@ export function GridHeaderRow<Row extends RowData>({
   columnResize,
   selectAll,
   expandLabel,
+  dragLabel,
   rowActions,
   reorder,
   getCellProps,
 }: GridHeaderRowProps<Row>) {
   const expandColumn = selectAll ? 1 : 0;
+  const dragColumn = expandColumn + (expandLabel !== undefined ? 1 : 0);
   const nameOf = (header: Header<DataGridFeatures, Row, unknown>) =>
     columnNameOf(header.column.columnDef as DataGridColumnDef<Row>);
   const columnHeaders = headers.map((header, columnIndex) => {
@@ -147,6 +152,16 @@ export function GridHeaderRow<Row extends RowData>({
           {...getCellProps(0, expandColumn)}
         >
           <span className={a11yStyles.visuallyHidden}>{expandLabel}</span>
+        </th>
+      ) : null}
+      {dragLabel !== undefined ? (
+        <th
+          scope="col"
+          className={`${styles.headerCell} ${styles.pinnedHeader} ${styles.dragHeader}`}
+          aria-colindex={dragColumn + 1}
+          {...getCellProps(0, dragColumn)}
+        >
+          <span className={a11yStyles.visuallyHidden}>{dragLabel}</span>
         </th>
       ) : null}
       {reorder ? (

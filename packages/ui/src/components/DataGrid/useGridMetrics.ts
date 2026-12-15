@@ -13,9 +13,9 @@ export interface GridMetrics {
    */
   rightToLeft: boolean;
   /**
-   * The app-pinned columns would take too much of the view to stick: with the checkbox, expand and
-   * row actions columns, more than half the scroll area's visible width. They then scroll with the
-   * rest, in their pinned places. Never while the scroll area is unmeasured.
+   * The app-pinned columns would take too much of the view to stick: with the checkbox, expand,
+   * grip and row actions columns, more than half the scroll area's visible width. They then scroll
+   * with the rest, in their pinned places. Never while the scroll area is unmeasured.
    */
   pinnedColumnsReleased: boolean;
 }
@@ -28,8 +28,13 @@ export interface GridMetrics {
  */
 const viewInlineSizeProperty = '--data-grid-view-inline-size';
 
-/** The header cells of the checkbox, expand and row actions columns, which always stick. */
-const builtInPinnedHeaderSelector = [styles.selectHeader, styles.expandHeader, styles.actionsHeader]
+/** The header cells of the checkbox, expand, grip and row actions columns, which always stick. */
+const builtInPinnedHeaderSelector = [
+  styles.selectHeader,
+  styles.expandHeader,
+  styles.dragHeader,
+  styles.actionsHeader,
+]
   .map((className) => `.${className}`)
   .join(', ');
 

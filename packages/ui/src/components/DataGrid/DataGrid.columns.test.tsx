@@ -475,10 +475,10 @@ describe('widths and pinning', () => {
     expect(screen.getByRole('columnheader', { name: 'Name' }).style.insetInlineStart).toBe(
       'calc(var(--data-grid-leading-size) + 120px)',
     );
-    // ...which the stylesheet makes the sum of both columns' widths.
+    // ...which the stylesheet makes the sum of the rooms the columns the table has take.
     const stylesheet = readFileSync(join(import.meta.dirname, 'DataGrid.module.css'), 'utf8');
-    expect(stylesheet.replace(/\s+/g, ' ')).toContain(
-      '.table[data-select-column][data-expand-column] { --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size)); }',
+    expect(stylesheet.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toContain(
+      '--data-grid-leading-size: calc(var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room));',
     );
   });
 
@@ -714,16 +714,22 @@ describe('widths and pinning', () => {
 
     it('declares the sizes pinned columns offset by, set by the columns the table has', () => {
       const tableBody = blockBody(stylesheet, '.table');
-      expect(tableBody).toContain('--data-grid-leading-size: 0px;');
+      // Each leading column's room is 0px until the table is marked with that column.
+      expect(tableBody).toContain('--data-grid-select-room: 0px;');
+      expect(tableBody).toContain('--data-grid-expand-room: 0px;');
+      expect(tableBody).toContain('--data-grid-drag-room: 0px;');
+      expect(tableBody.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toContain(
+        '--data-grid-leading-size: calc(var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room));',
+      );
       expect(tableBody).toContain('--data-grid-trailing-size: 0px;');
       expect(blockBody(stylesheet, '.table[data-select-column]')).toContain(
-        '--data-grid-leading-size: var(--data-grid-select-size);',
+        '--data-grid-select-room: var(--data-grid-select-size);',
       );
       expect(blockBody(stylesheet, '.table[data-expand-column]')).toContain(
-        '--data-grid-leading-size: var(--data-grid-expand-size);',
+        '--data-grid-expand-room: var(--data-grid-expand-size);',
       );
-      expect(blockBody(stylesheet, '.table[data-select-column][data-expand-column]')).toContain(
-        '--data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));',
+      expect(blockBody(stylesheet, '.table[data-drag-column]')).toContain(
+        '--data-grid-drag-room: var(--data-grid-drag-size);',
       );
       expect(blockBody(stylesheet, '.table[data-actions-column]')).toContain(
         '--data-grid-trailing-size: var(--data-grid-actions-size);',

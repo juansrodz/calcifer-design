@@ -1,6 +1,7 @@
 import { flexRender, type Row as TableRow, type RowData } from '@tanstack/react-table';
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronRightIcon } from '../../icons/ChevronRightIcon';
+import { GripIcon } from '../../icons/GripIcon';
 import { cellStyleOf, type ColumnPlacement } from './columnStyle';
 import { textValueOf, type DataGridColumnDef, type DataGridFeatures } from './columns';
 import styles from './DataGrid.module.css';
@@ -31,7 +32,7 @@ function isRowEvent(event: MouseEvent<HTMLElement>): boolean {
   return control === null || control === cell || !cell.contains(control);
 }
 
-/** The checkbox and expand cells take every click in them as a toggle, not as a row click. */
+/** The checkbox, expand and grip cells take every click in them as their own, not a row click. */
 function isRowClick(event: MouseEvent<HTMLElement>): boolean {
   return isRowEvent(event) && !rowCellOf(event)?.hasAttribute('data-toggle-cell');
 }
@@ -99,6 +100,8 @@ export interface GridRowProps<Row extends RowData> {
   checkbox?: GridRowCheckbox;
   /** The expand column's cell; absent without expandable rows. */
   expander?: GridRowExpander;
+  /** The grip column's cell content, after the expand column; absent without row dragging. */
+  dragGrip?: ReactNode;
   /** Fills the row actions column at the end; absent without one. */
   renderRowActions?: (row: Row) => ReactNode;
   getCellProps: GetCellProps;
@@ -108,9 +111,18 @@ export interface GridRowProps<Row extends RowData> {
   onContextMenu?: (event: MouseEvent<HTMLElement>) => void;
 }
 
+/** The button in a row's grip cell, which picks the row up to drop it onto another row. */
+export function GridRowGrip({ label }: { label: string }) {
+  return (
+    <button type="button" className={styles.dragGrip} aria-label={label} tabIndex={-1}>
+      <GripIcon />
+    </button>
+  );
+}
+
 /**
  * One body row: the checkbox cell when rows are selectable, the expand cell when they expand, the
- * row's own cells, then the row actions cell.
+ * grip cell when they drag, the row's own cells, then the row actions cell.
  */
 export function GridRow<Row extends RowData>({
   row,
@@ -124,6 +136,7 @@ export function GridRow<Row extends RowData>({
   clickable,
   checkbox,
   expander,
+  dragGrip,
   renderRowActions,
   getCellProps,
   onClick,
@@ -133,6 +146,7 @@ export function GridRow<Row extends RowData>({
   const rowIndex = entryIndex + firstEntryRow;
   const selecting = checkbox !== undefined;
   const expandColumn = selecting ? 1 : 0;
+  const dragColumn = expandColumn + (expander ? 1 : 0);
   const cells = row.getVisibleCells();
   // With checkboxes aria-selected is the selection and the highlight is the current row;
   // without them the highlight is the only selection there is.
@@ -198,6 +212,17 @@ export function GridRow<Row extends RowData>({
               <ChevronRightIcon />
             </button>
           ) : null}
+        </td>
+      ) : null}
+      {dragGrip !== undefined ? (
+        <td
+          role="gridcell"
+          className={`${styles.cell} ${styles.pinnedCell} ${styles.dragCell}`}
+          aria-colindex={dragColumn + 1}
+          data-toggle-cell=""
+          {...getCellProps(rowIndex, dragColumn)}
+        >
+          {dragGrip}
         </td>
       ) : null}
       {cells.map((cell, columnIndex) => {

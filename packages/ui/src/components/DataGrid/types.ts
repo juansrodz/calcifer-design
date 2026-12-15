@@ -275,6 +275,20 @@ export interface DataGridProps<Row extends RowData> {
   defaultExpandedRowIds?: string[];
   onExpandedRowIdsChange?: (rowIds: string[]) => void;
   /**
+   * Turns on row dragging: a grip column after the checkbox and expand columns, with a grip on
+   * every row to pick it up by. Called when rows are dropped onto a row, with that row and the rows
+   * dragged: the selected rows, in the order shown, when the dragged row is selected, else that row
+   * alone. Rows are dropped onto rows, never between them; the grid moves nothing, so the app
+   * changes `rows` itself. Dropping onto a dragged row does nothing.
+   */
+  onRowDrop?: (target: Row, dragged: Row[]) => void;
+  /**
+   * Whether `target` takes the `dragged` rows, asked while they are over it. A row that refuses
+   * them shows no drop outline and a drop on it calls nothing. Never asked of a dragged row.
+   * Defaults to true; has no effect without `onRowDrop`.
+   */
+  canDropOnRow?: (target: Row, dragged: Row[]) => boolean;
+  /**
    * Keeps the user's settings for this grid, by `gridId`: the column layout and density, saved as
    * they change them, and their saved filters. The grid loads them on mount, and applies the layout
    * and the default saved filter once, unless the user has already changed them. A controlled

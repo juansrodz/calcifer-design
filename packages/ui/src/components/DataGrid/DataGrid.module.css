@@ -77,16 +77,23 @@
 }
 
 /*
- * The widths of the checkbox, expand and row actions columns, and the room they leave at the
- * table's ends for the pinned columns: the checkbox and expand columns at the start, the row
+ * The widths of the checkbox, expand, grip and row actions columns, and the room they leave at the
+ * table's ends for the pinned columns: the checkbox, expand and grip columns at the start, the row
  * actions column at the end. Every pinned cell adds its own offset to them in a calc(), so with no
- * such column they are 0px, not 0.
+ * such column they are 0px, not 0. Each leading column's room is 0px until the grid marks it, and
+ * the start's room is the sum of the three.
  */
 .table {
   --data-grid-select-size: calc(var(--space-2) * 5);
   --data-grid-expand-size: calc(var(--space-5) + var(--space-1));
+  --data-grid-drag-size: calc(var(--space-5) + var(--space-1));
   --data-grid-actions-size: calc(var(--space-5) * 3);
-  --data-grid-leading-size: 0px;
+  --data-grid-select-room: 0px;
+  --data-grid-expand-room: 0px;
+  --data-grid-drag-room: 0px;
+  --data-grid-leading-size: calc(
+    var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room)
+  );
   --data-grid-trailing-size: 0px;
 
   width: 100%;
@@ -95,18 +102,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The grid marks which of those columns it renders; the start's room is the checkbox column's, the
-   expand column's, or both. */
+/* The grid marks which of those columns it renders. */
 .table[data-select-column] {
-  --data-grid-leading-size: var(--data-grid-select-size);
+  --data-grid-select-room: var(--data-grid-select-size);
 }
 
 .table[data-expand-column] {
-  --data-grid-leading-size: var(--data-grid-expand-size);
+  --data-grid-expand-room: var(--data-grid-expand-size);
 }
 
-.table[data-select-column][data-expand-column] {
-  --data-grid-leading-size: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+.table[data-drag-column] {
+  --data-grid-drag-room: var(--data-grid-drag-size);
 }
 
 .table[data-actions-column] {
@@ -545,10 +551,10 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 }
 
 /*
- * Pinned columns stay in place while the grid scrolls sideways: the checkbox and expand columns at
- * the start, the row actions column at the end. A sticky cell must cover what passes under it, so
- * it paints the card's surface and the row's tint is laid over that. The doubled selectors outrank
- * the outer-column padding above.
+ * Pinned columns stay in place while the grid scrolls sideways: the checkbox, expand and grip
+ * columns at the start, the row actions column at the end. A sticky cell must cover what passes
+ * under it, so it paints the card's surface and the row's tint is laid over that. The doubled
+ * selectors outrank the outer-column padding above.
  */
 .headerCell.pinnedHeader,
 .filterCell.pinnedFilter,
@@ -637,25 +643,74 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* The expand column: its button and a little room, 1.75rem (about 28px), after any checkboxes. */
 .headerCell.expandHeader,
 .cell.expandCell {
-  inset-inline-start: 0;
+  inset-inline-start: var(--data-grid-select-room);
   width: var(--data-grid-expand-size);
   min-width: var(--data-grid-expand-size);
   max-width: var(--data-grid-expand-size);
 }
 
-.selectHeader + .expandHeader,
-.selectCell + .expandCell {
-  inset-inline-start: var(--data-grid-select-size);
+/* The grip column: the same 1.75rem, after any checkbox and expand columns. */
+.headerCell.dragHeader,
+.cell.dragCell {
+  inset-inline-start: calc(var(--data-grid-select-room) + var(--data-grid-expand-room));
+  width: var(--data-grid-drag-size);
+  min-width: var(--data-grid-drag-size);
+  max-width: var(--data-grid-drag-size);
 }
 
-/* The strip's cells under the checkbox and expand columns, which take their width from the header
-   cells above them. Two of them are the checkbox column, then the expand column after it. */
+/* The strip's cells under the checkbox, expand and grip columns, which take their width from the
+   header cells above them. Each follows the leading columns before it: the second follows the
+   checkbox column, or the expand column when there is none, and the third follows both. */
 .filterCell.leadingFilter {
   inset-inline-start: 0;
 }
 
 .leadingFilter + .leadingFilter {
   inset-inline-start: var(--data-grid-select-size);
+}
+
+.leadingFilter + .leadingFilter + .leadingFilter {
+  inset-inline-start: calc(var(--data-grid-select-size) + var(--data-grid-expand-size));
+}
+
+.table:not([data-select-column]) .leadingFilter + .leadingFilter {
+  inset-inline-start: var(--data-grid-expand-size);
+}
+
+/*
+ * A row's grip: a native button the grid's control tab order owns, always shown. The pointer picks
+ * a row up by it, so it takes no touch scrolling.
+ */
+.dragGrip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragGrip:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.dragGrip svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+@media (forced-colors: active) {
+  .dragGrip {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    color: ButtonText;
+  }
 }
 
 .expandButton {

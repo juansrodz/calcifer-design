@@ -22,7 +22,7 @@ import styles from './DataGrid.module.css';
 import { GridCardHeader } from './GridCardHeader';
 import { GridFilterRow } from './GridFilterRow';
 import { GridHeaderRow } from './GridHeaderRow';
-import { GridDetailRow, GridRow, GridSpacerRow } from './GridRow';
+import { GridDetailRow, GridRow, GridRowGrip, GridSpacerRow } from './GridRow';
 import {
   GridErrorRow,
   GridStateRow,
@@ -146,6 +146,7 @@ export function DataGrid<Row extends RowData>({
   expandedRowIds,
   defaultExpandedRowIds,
   onExpandedRowIdsChange,
+  onRowDrop,
   storage,
   onSettingsError,
   moreMenuItems,
@@ -237,10 +238,12 @@ export function DataGrid<Row extends RowData>({
   });
   const selecting = selectionMode === 'multiple';
   const expanding = renderExpandedRow !== undefined;
-  // The checkbox and expand columns are not TanStack columns; they come before every row's own
-  // cells, the checkbox column first. The row actions column comes after them.
+  const dragging = onRowDrop !== undefined;
+  // The checkbox, expand and grip columns are not TanStack columns; they come before every row's
+  // own cells, in that order. The row actions column comes after them.
   const expandColumn = selecting ? 1 : 0;
-  const columnOffset = expandColumn + (expanding ? 1 : 0);
+  const dragColumn = expandColumn + (expanding ? 1 : 0);
+  const columnOffset = dragColumn + (dragging ? 1 : 0);
   const expansion = useRowExpansion({
     expandedRowIds,
     defaultExpandedRowIds,
@@ -658,6 +661,9 @@ export function DataGrid<Row extends RowData>({
               }
             : undefined
         }
+        dragGrip={
+          dragging ? <GridRowGrip label={resolvedLabels.moveRow(rowLabelOf(row))} /> : undefined
+        }
         renderRowActions={renderRowActions}
         getCellProps={keyboard.getCellProps}
         onClick={(event) => handleRowClick(row, event)}
@@ -874,6 +880,7 @@ export function DataGrid<Row extends RowData>({
           data-max-content={allColumnsFixed ? '' : undefined}
           data-select-column={selecting ? '' : undefined}
           data-expand-column={expanding ? '' : undefined}
+          data-drag-column={dragging ? '' : undefined}
           data-actions-column={renderRowActions ? '' : undefined}
           // The chevron turns with the computed direction, which a stylesheet can set as well.
           data-rtl={rightToLeft ? '' : undefined}
@@ -912,6 +919,7 @@ export function DataGrid<Row extends RowData>({
                     : undefined
                 }
                 expandLabel={expanding ? resolvedLabels.expandColumn : undefined}
+                dragLabel={dragging ? resolvedLabels.moveRowsColumn : undefined}
                 rowActions={
                   renderRowActions
                     ? { header: rowActionsHeader, label: resolvedLabels.rowActions }

@@ -8,7 +8,10 @@ import type { DataGridColumnLayout } from './types';
 /** Where an app-pinned column sticks: its side, and how far in from that side's fixed columns. */
 export interface PinnedPlacement {
   side: 'start' | 'end';
-  /** The widths of the pinned columns between this one and the side's checkbox, expand or actions. */
+  /**
+   * The widths of the pinned columns between this one and the side's checkbox, expand, grip or
+   * actions columns.
+   */
   offset: number;
 }
 
@@ -67,7 +70,7 @@ export function pinnedColumnsWidthOf<Row extends RowData>(
 /**
  * The inline style of a column's cell. A fixed column's header cell gets its exact width, as an
  * inline size with the same minimum and maximum; a pinned column's cells stick to their side, past
- * the checkbox and expand columns (`--data-grid-leading-size`) or the row actions column
+ * the checkbox, expand and grip columns (`--data-grid-leading-size`) or the row actions column
  * (`--data-grid-trailing-size`), which the stylesheet declares on the table. `undefined` when the
  * cell has neither.
  */
