@@ -387,6 +387,49 @@ describe('@calcifer-design/ui dist', () => {
     );
   });
 
+  // Release 5's drag and drop props are optional, so an app that sets none of them compiles as
+  // before; the labels they add ship with an English default each, and each is in the label type.
+  it('declares the DataGrid dragging props and ships the labels they add', async () => {
+    const gridTypes = await readFile(path.join(distRoot, 'components/DataGrid/types.d.ts'), 'utf8');
+    for (const prop of ['onRowDrop', 'canDropOnRow', 'onFilesDrop']) {
+      expect(gridTypes, prop).toMatch(new RegExp(`\\b${prop}\\?:`));
+    }
+    const labelTypes = await readFile(
+      path.join(distRoot, 'components/DataGrid/labels.d.ts'),
+      'utf8',
+    );
+    const labelsModule = (await import(path.join(distRoot, 'components/DataGrid/labels.js'))) as {
+      defaultDataGridLabels: Record<string, unknown>;
+    };
+    for (const key of [
+      'moveRowsColumn',
+      'moveRow',
+      'moveRowInstructions',
+      'draggedRows',
+      'rowsPickedUp',
+      'rowDropTarget',
+      'rowNoDropTarget',
+      'rowsDropped',
+      'rowMoveCancelled',
+      'dropFiles',
+    ]) {
+      expect(labelTypes, key).toMatch(new RegExp(`\\b${key}:`));
+      expect(labelsModule.defaultDataGridLabels[key], key).toBeDefined();
+    }
+  });
+
+  // The grip column's size and the room it takes at the start are set by the stylesheet itself, so
+  // the allow-list of inline properties above needs nothing for them.
+  it('declares the grip column’s custom properties in the DataGrid stylesheet', async () => {
+    const css = await readFile(
+      path.join(distRoot, 'components/DataGrid/DataGrid_module.css'),
+      'utf8',
+    );
+    for (const property of ['--data-grid-drag-size', '--data-grid-drag-room']) {
+      expect(css, property).toMatch(new RegExp(`${property}\\s*:`));
+    }
+  });
+
   // 0.2.0 shipped `dist/styles/base.css` with 122 bytes of the source dangling after its last
   // brace: the bundleless compile and `output.copy` both wrote the file, and the shorter write
   // did not truncate the longer one. Browsers skipped the garbage; Vite's minifier refused it and

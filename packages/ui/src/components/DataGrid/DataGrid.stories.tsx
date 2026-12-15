@@ -1,13 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useEffect, useRef, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { Alert } from '../Alert/Alert';
 import { Button } from '../Button/Button';
+import { Dialog } from '../Dialog/Dialog';
 import { Segmented } from '../Segmented/Segmented';
+import { Switch } from '../Switch/Switch';
 import { createBrowserGridStorage } from './browserGridStorage';
 import { createDataGridColumnHelper, type DataGridColumnDef } from './columns';
 import { DataGrid } from './DataGrid';
 import {
   createFlakyGridStorage,
+  createMockFileServer,
   createMockInventoryServer,
   filterableInventoryColumns,
   inventoryColumns,
@@ -934,15 +938,24 @@ export const ServerSaving: Story = {
 
 const fileColumnHelper = createDataGridColumnHelper<FileRow>();
 
+/** A file's size, or what a folder holds once it holds something. */
+function sizeText(row: FileRow): string {
+  if (row.kind === 'file') {
+    return `${Math.max(1, Math.round(row.size / 1024)).toLocaleString('en-US')} KB`;
+  }
+  return row.itemCount === 0 ? '—' : filesText(row.itemCount);
+}
+
+function filesText(count: number): string {
+  return count === 1 ? '1 file' : `${count.toLocaleString('en-US')} files`;
+}
+
 const fileColumns = fileColumnHelper.columns([
   fileColumnHelper.accessor('name', { header: 'Name' }),
   fileColumnHelper.accessor('kind', { header: 'Kind' }),
   fileColumnHelper.accessor('size', {
     header: 'Size',
-    cell: (context) =>
-      context.row.original.kind === 'folder'
-        ? '—'
-        : `${Math.round(context.getValue() / 1024).toLocaleString('en-US')} KB`,
+    cell: (context) => sizeText(context.row.original),
     textValue: (row) => (row.kind === 'folder' ? '' : String(row.size)),
   }),
   fileColumnHelper.accessor('modified', { header: 'Modified' }),
@@ -990,4 +1003,290 @@ export const FileList: Story = {
     },
   },
   render: () => <FileListGrid />,
+};
+
+const isFile = (row: FileRow) => row.kind === 'file';
+const isFolder = (row: FileRow) => row.kind === 'folder';
+
+/** Only files move: a folder moved into another would take its files with it. */
+const movesFiles = (rows: FileRow[]) => rows.length > 0 && rows.every(isFile);
+const takesFiles = (target: FileRow, dragged: FileRow[]) => isFolder(target) && movesFiles(dragged);
+
+/** The rows with `files` gone from them, and `folder` counting them. */
+function withFilesMoved(rows: FileRow[], files: FileRow[], folder: FileRow): FileRow[] {
+  const movedIds = new Set(files.map((file) => file.id));
+  return rows
+    .filter((row) => !movedIds.has(row.id))
+    .map((row) =>
+      row.id === folder.id ? { ...row, itemCount: row.itemCount + files.length } : row,
+    );
+}
+
+function DragRowsToFoldersGrid() {
+  const [rows, setRows] = useState(() => makeFileRows(40));
+  const [selectedRowIds, setSelectedRowIds] = useState(['entry-2', 'entry-3']);
+  const [message, setMessage] = useState('Nothing moved yet.');
+  // The files the Move to dialog is choosing a folder for, kept while it closes.
+  const [filesToMove, setFilesToMove] = useState<FileRow[]>([]);
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+
+  const moveFiles = (files: FileRow[], folder: FileRow) => {
+    setRows((current) => withFilesMoved(current, files, folder));
+    setSelectedRowIds((current) =>
+      current.filter((rowId) => !files.some((file) => file.id === rowId)),
+    );
+    setMessage(`Moved ${filesText(files.length)} to ${folder.name}.`);
+  };
+
+  const moreMenuItems: DataGridMenuItem<FileRow>[] = [
+    {
+      id: 'move-to',
+      label: 'Move to…',
+      disabled: (snapshot) => !movesFiles(snapshot.rows),
+      onSelect: (snapshot) => {
+        setFilesToMove(snapshot.rows);
+        setMoveDialogOpen(true);
+      },
+    },
+  ];
+
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <DataGrid<FileRow>
+        gridId="drag-rows-to-folders-story"
+        heading="Files"
+        rows={rows}
+        columns={fileColumns}
+        getRowId={(row) => row.id}
+        maxHeight="25rem"
+        selectionMode="multiple"
+        selectedRowIds={selectedRowIds}
+        onSelectedRowIdsChange={setSelectedRowIds}
+        highlightOnClick
+        canDropOnRow={takesFiles}
+        onRowDrop={(folder, files) => moveFiles(files, folder)}
+        moreMenuItems={moreMenuItems}
+      />
+      <p role="status">{message}</p>
+      <Dialog
+        open={moveDialogOpen}
+        onOpenChange={setMoveDialogOpen}
+        heading="Move to"
+        description={`Choose a folder for ${filesText(filesToMove.length)}.`}
+      >
+        <div style={{ display: 'grid' }}>
+          {rows.filter(isFolder).map((folder) => (
+            <Button
+              key={folder.id}
+              variant="row"
+              onClick={() => {
+                moveFiles(filesToMove, folder);
+                setMoveDialogOpen(false);
+              }}
+            >
+              {folder.name}
+            </Button>
+          ))}
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+export const DragRowsToFolders: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Drag a file, or the selected files, by its grip onto a folder: the folder outlines while the files are over it, and a drop moves them out of the list into its count. Folders take files only; over a file the drag shows no outline and a drop does nothing. From the keyboard, arrow into the grip cell and press Enter to reach the grip, Space to pick up, the up and down arrows to choose a folder and Space to drop; Escape cancels. The More menu\'s "Move to…" moves the selected files, else the highlighted one, to a folder picked in a dialog.',
+      },
+    },
+  },
+  render: () => <DragRowsToFoldersGrid />,
+};
+
+function DropFilesGrid() {
+  const [rows, setRows] = useState(() => makeFileRows(8));
+  const [message, setMessage] = useState('No files added yet.');
+  const nextIdRef = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    const added = files.map((file): FileRow => {
+      nextIdRef.current += 1;
+      return {
+        id: `dropped-${nextIdRef.current}`,
+        name: file.name,
+        kind: 'file',
+        size: file.size,
+        modified: new Date(file.lastModified).toISOString().slice(0, 10),
+        itemCount: 0,
+      };
+    });
+    setRows((current) => [...added, ...current]);
+    setMessage(`Added ${files.map((file) => file.name).join(', ')}.`);
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <DataGrid<FileRow>
+        gridId="drop-files-story"
+        heading="Files"
+        rows={rows}
+        columns={fileColumns}
+        getRowId={(row) => row.id}
+        onFilesDrop={addFiles}
+        actions={
+          <>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                addFiles(Array.from(event.target.files ?? []));
+                // So choosing the same file again still changes the input.
+                event.target.value = '';
+              }}
+            />
+            <Button size="sm" variant="secondary" onClick={() => inputRef.current?.click()}>
+              Upload
+            </Button>
+          </>
+        }
+      />
+      <p role="status">{message}</p>
+    </div>
+  );
+}
+
+export const DropFiles: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Drag files from the desktop onto the card: a dashed overlay with a "Drop files" badge covers it while they are over it, and a drop adds them to the top of the list. Dragging text, a link or an image from the page shows nothing. The Upload button, with its file input, is the way in for the keyboard.',
+      },
+    },
+  },
+  render: () => <DropFilesGrid />,
+};
+
+const serverFilePageSize = 50;
+
+function ServerDragRowsGrid() {
+  const [server] = useState(() => createMockFileServer({ total: 120, delayMs: 400 }));
+  const [rows, setRows] = useState<FileRow[]>([]);
+  const [total, setTotal] = useState<number | undefined>(undefined);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | undefined>(undefined);
+  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
+  const [movesFail, setMovesFail] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | undefined>(undefined);
+  const [message, setMessage] = useState('Nothing moved yet.');
+  // How many rows the app holds, so the next page starts after them even as moves shorten the list.
+  const loadedCountRef = useRef(0);
+
+  const loadMore = async () => {
+    setLoadError(undefined);
+    setLoadingMore(true);
+    try {
+      const page = await server.fetchRows({
+        offset: loadedCountRef.current,
+        limit: serverFilePageSize,
+      });
+      loadedCountRef.current += page.rows.length;
+      setRows((loaded) => [...loaded, ...page.rows]);
+      setTotal(page.total);
+    } catch {
+      setLoadError('Could not load files');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    // The first page, once the story is on screen.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const moveFiles = async (files: FileRow[], folder: FileRow) => {
+    setMoveError(undefined);
+    setMoving(true);
+    setMessage(`Moving ${filesText(files.length)} to ${folder.name}…`);
+    try {
+      await server.moveRows({ rowIds: files.map((file) => file.id), folderId: folder.id });
+    } catch (error) {
+      // The rows stay where they were: only the server's answer moves them.
+      setMoveError(
+        `Could not move ${filesText(files.length)} to ${folder.name}: ${error instanceof Error ? error.message : String(error)}.`,
+      );
+      setMessage('Nothing moved.');
+      return;
+    } finally {
+      setMoving(false);
+    }
+    loadedCountRef.current -= files.length;
+    setRows((current) => withFilesMoved(current, files, folder));
+    setTotal((current) => (current === undefined ? current : current - files.length));
+    setSelectedRowIds((current) =>
+      current.filter((rowId) => !files.some((file) => file.id === rowId)),
+    );
+    setMessage(`Moved ${filesText(files.length)} to ${folder.name}.`);
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <Switch
+        label="The server refuses moves"
+        checked={movesFail}
+        onCheckedChange={(refuses) => {
+          setMovesFail(refuses);
+          server.setMovesFail(refuses);
+        }}
+      />
+      {moveError === undefined ? null : (
+        <Alert tone="danger" announce onDismiss={() => setMoveError(undefined)}>
+          {moveError}
+        </Alert>
+      )}
+      <DataGrid<FileRow>
+        gridId="server-drag-rows-story"
+        heading="Server files"
+        rows={rows}
+        columns={fileColumns}
+        getRowId={(row) => row.id}
+        mode="server"
+        maxHeight="25rem"
+        selectionMode="multiple"
+        selectedRowIds={selectedRowIds}
+        onSelectedRowIdsChange={setSelectedRowIds}
+        loading={total === undefined && loadError === undefined}
+        totalRowCount={total}
+        hasMore={total === undefined || rows.length < total}
+        loadingMore={loadingMore}
+        loadError={loadError}
+        onLoadMore={() => void loadMore()}
+        canDropOnRow={(folder, files) => !moving && takesFiles(folder, files)}
+        onRowDrop={(folder, files) => void moveFiles(files, folder)}
+      />
+      <p role="status">{message}</p>
+    </div>
+  );
+}
+
+export const ServerDragRows: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Server mode: a drop asks the mock back end, which takes 400ms, to move the files, and the app changes its rows only when the server agrees. Turn on "The server refuses moves" and a drop fails: the app\'s own error shows above the grid and the rows stay as they were. The grid moves nothing itself, so the app decides what a drop does.',
+      },
+    },
+  },
+  render: () => <ServerDragRowsGrid />,
 };
