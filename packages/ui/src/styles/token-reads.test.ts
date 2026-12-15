@@ -1356,6 +1356,36 @@ const expectations: ReadonlyArray<Expectation> = [
     lacks: ['border'],
   },
   {
+    // A row drag's target: an accent outline inset by its own width, inside the row's edges.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^\.row\[data-drop-target\] \{([^}]*)\}/m,
+    contains: [
+      'outline: var(--focus-ring-width) solid var(--color-accent);',
+      'outline-offset: calc(var(--focus-ring-width) * -1);',
+    ],
+    lacks: [],
+  },
+  {
+    // Under forced colours the rows a drag carries keep a dashed edge in the text colour, the
+    // target its outline in the highlight colour, and the label and its count a border.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{([^}]*)\}/m,
+    contains: ['outline-style: dashed;', 'outline-color: CanvasText;'],
+    lacks: [],
+  },
+  {
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.row\[data-drop-target\] \{([^}]*)\}/m,
+    contains: ['outline-color: Highlight;'],
+    lacks: [],
+  },
+  {
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.rowDragCopy,\n {2}\.rowDragCount \{([^}]*)\}/m,
+    contains: ['border: 1px solid CanvasText;'],
+    lacks: [],
+  },
+  {
     file: 'components/DatePicker/DatePicker.module.css',
     rule: /^\.day\[aria-selected='true'\] \{([^}]*)\}/m,
     contains: ['background: var(--color-selected);', 'color: var(--color-selected-text);'],

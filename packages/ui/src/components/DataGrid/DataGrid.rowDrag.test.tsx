@@ -1,9 +1,14 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axe } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
+import { installHeaderRects } from '../../../test/headerRects';
 import { createDataGridColumnHelper } from './columns';
 import { DataGrid } from './DataGrid';
+import { makeFileRows, type FileRow } from './fixtures';
+import { pinnedEntryIndexesOf, type GridEntry } from './useGridEntries';
 
 interface ItemRow {
   id: string;
@@ -90,6 +95,9 @@ async function arrowToFirstGripCell(user: ReturnType<typeof userEvent.setup>) {
   expect(cellAt(2, 3)).toHaveFocus();
 }
 
+/** The live region recorders a test starts, disconnected after it. */
+const observers: MutationObserver[] = [];
+
 let restoreElementSize: () => void;
 
 beforeEach(() => {
@@ -97,6 +105,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const observer of observers.splice(0)) observer.disconnect();
   restoreElementSize();
 });
 
@@ -304,5 +313,333 @@ describe('the rows that span the columns', () => {
       loadError: 'Could not load rows',
     });
     expect(screen.getByText('Could not load rows').closest('td')).toHaveAttribute('colspan', '4');
+  });
+});
+
+const fileColumnHelper = createDataGridColumnHelper<FileRow>();
+
+const fileColumns = fileColumnHelper.columns([
+  fileColumnHelper.accessor('name', { header: 'Name' }),
+  fileColumnHelper.accessor('kind', { header: 'Kind' }),
+]);
+
+type FileGridProps = React.ComponentProps<typeof DataGrid<FileRow>>;
+
+/** Folder 1, Document 2.pdf, Document 3.pdf, Document 4.pdf, Folder 5, Document 6.pdf and on. */
+const fileRows = makeFileRows(10);
+
+function renderFileGrid(overrides: Partial<FileGridProps> = {}) {
+  return render(
+    <DataGrid<FileRow>
+      gridId="file-drag-grid"
+      heading="Files"
+      rows={fileRows}
+      columns={fileColumns}
+      getRowId={(row) => row.id}
+      {...overrides}
+    />,
+  );
+}
+
+const moveRowInstructions =
+  'To drop rows onto another row, press Space to pick them up, use the up and down arrow keys to choose a row, then press Space to drop them or Escape to cancel.';
+
+/**
+ * jsdom lays out no rows, so dnd-kit would find every row at the same place: a body row with a
+ * `data-index` sits that many 40px rows below a 40px header. Returns a function that puts it back.
+ */
+function installRowRects(): () => void {
+  const rowPrototype = HTMLTableRowElement.prototype;
+  const ownMeasure = Object.getOwnPropertyDescriptor(rowPrototype, 'getBoundingClientRect');
+  const measureOther = rowPrototype.getBoundingClientRect;
+  rowPrototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLTableRowElement) {
+    const entryIndex = this.getAttribute('data-index');
+    if (entryIndex === null) return measureOther.call(this);
+    const top = 40 + Number(entryIndex) * 40;
+    return {
+      top,
+      left: 0,
+      width: 800,
+      height: 40,
+      right: 800,
+      bottom: top + 40,
+      // eslint-disable-next-line id-length -- DOMRect names its coordinates "x" and "y"
+      x: 0,
+      // eslint-disable-next-line id-length -- DOMRect names its coordinates "x" and "y"
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  };
+  return () => {
+    if (ownMeasure) Object.defineProperty(rowPrototype, 'getBoundingClientRect', ownMeasure);
+    else delete (rowPrototype as Partial<HTMLTableRowElement>).getBoundingClientRect;
+  };
+}
+
+/** dnd-kit's live region, which it renders once its context has mounted. */
+async function findDragLiveRegion(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const region = document.querySelector<HTMLElement>('[id^="DndLiveRegion"]');
+    if (region === null) throw new Error('no dnd-kit live region yet');
+    return region;
+  });
+}
+
+/** Every text the live region takes, in order, from now on. */
+function recordAnnouncements(region: HTMLElement): string[] {
+  const announcements: string[] = [];
+  const observer = new MutationObserver(() => {
+    const text = region.textContent ?? '';
+    if (text !== '' && announcements.at(-1) !== text) announcements.push(text);
+  });
+  observer.observe(region, { childList: true, subtree: true, characterData: true });
+  observers.push(observer);
+  return announcements;
+}
+
+/** Focuses a row's grip cell and enters it with Enter, which lands on the grip. */
+async function enterGrip(user: ReturnType<typeof userEvent.setup>, rowName: string) {
+  const gripCell = grip(rowName).closest('td');
+  if (gripCell === null) throw new Error(`${rowName} has no grip cell`);
+  act(() => gripCell.focus());
+  await user.keyboard('{Enter}');
+  expect(grip(rowName)).toHaveFocus();
+}
+
+function draggedRowNames(): string[] {
+  return [...document.querySelectorAll('tbody tr[data-dragged]')].map(
+    (row) => row.querySelector('[aria-colindex]:not([data-toggle-cell])')?.textContent ?? '',
+  );
+}
+
+function dropTargetNames(): string[] {
+  return [...document.querySelectorAll('tbody tr[data-drop-target]')].map(
+    (row) => row.querySelector('[aria-colindex]:not([data-toggle-cell])')?.textContent ?? '',
+  );
+}
+
+describe('dragging rows onto rows', () => {
+  let restoreHeaderRects: () => void;
+  let restoreRowRects: () => void;
+
+  beforeEach(() => {
+    // The header stub measures dnd-kit's overlay, which follows a drag, from its inline style.
+    restoreHeaderRects = installHeaderRects();
+    restoreRowRects = installRowRects();
+  });
+
+  afterEach(() => {
+    restoreRowRects();
+    restoreHeaderRects();
+  });
+
+  it('the grip is a native button described by the instructions', async () => {
+    renderFileGrid({ onRowDrop: () => {} });
+    const fileGrip = grip('Document 4.pdf');
+    await waitFor(() => expect(fileGrip).toHaveAccessibleDescription(moveRowInstructions));
+    expect(fileGrip.tagName).toBe('BUTTON');
+    expect(fileGrip).toHaveAttribute('tabindex', '-1');
+    expect(fileGrip).not.toHaveAttribute('aria-roledescription');
+    expect(fileGrip).not.toHaveAttribute('role');
+  });
+
+  it('Space, ArrowDown, Space drops a row onto the next one and announces each step', async () => {
+    const user = userEvent.setup();
+    const onRowDrop = vi.fn();
+    renderFileGrid({ onRowDrop });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Document 4.pdf');
+    await user.keyboard(' ');
+    expect(draggedRowNames()).toEqual(['Document 4.pdf']);
+    // The row a drag starts over is its own, which is no target.
+    expect(dropTargetNames()).toEqual([]);
+
+    await user.keyboard('{ArrowDown}');
+    expect(dropTargetNames()).toEqual(['Folder 5']);
+    expect(draggedRowNames()).toEqual(['Document 4.pdf']);
+
+    await user.keyboard(' ');
+    expect(onRowDrop).toHaveBeenCalledTimes(1);
+    expect(onRowDrop).toHaveBeenCalledWith(fileRows[4], [fileRows[3]]);
+    expect(announcements).toEqual([
+      'Picked up Document 4.pdf.',
+      'Over Folder 5.',
+      'Dropped Document 4.pdf on Folder 5.',
+    ]);
+    expect(draggedRowNames()).toEqual([]);
+    expect(dropTargetNames()).toEqual([]);
+    expect(grip('Document 4.pdf')).toHaveFocus();
+  });
+
+  it('a selected row carries every selected row, in the order shown, and the selection stays', async () => {
+    const user = userEvent.setup();
+    const onRowDrop = vi.fn();
+    const onSelectedRowIdsChange = vi.fn();
+    const items = makeItems(200);
+    renderGrid({
+      rows: items,
+      selectionMode: 'multiple',
+      defaultSelectedRowIds: ['item-150', 'item-2'],
+      onSelectedRowIdsChange,
+      onRowDrop,
+    });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+    // Row 150 is far below the view, so it is not rendered.
+    expect(screen.queryByRole('gridcell', { name: 'Item 150' })).not.toBeInTheDocument();
+
+    await enterGrip(user, 'Item 2');
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(dropTargetNames()).toEqual(['Item 5']);
+    await user.keyboard(' ');
+
+    expect(onRowDrop).toHaveBeenCalledTimes(1);
+    expect(onRowDrop).toHaveBeenCalledWith(items[4], [items[1], items[149]]);
+    expect(announcements[0]).toBe('Picked up 2 rows.');
+    expect(announcements.at(-1)).toBe('Dropped 2 rows on Item 5.');
+    // Space on the grip picks up and drops; it toggles no row.
+    expect(onSelectedRowIdsChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'Select Item 2' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Item 5' })).not.toBeChecked();
+  });
+
+  it('a row that refuses the rows is announced, shows no outline and takes no drop', async () => {
+    const user = userEvent.setup();
+    const onRowDrop = vi.fn();
+    const canDropOnRow = vi.fn<(target: FileRow, dragged: FileRow[]) => boolean>(
+      (target) => target.kind === 'folder',
+    );
+    renderFileGrid({ onRowDrop, canDropOnRow });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Document 2.pdf');
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    expect(announcements.at(-1)).toBe('Cannot drop on Document 3.pdf.');
+    expect(dropTargetNames()).toEqual([]);
+
+    await user.keyboard(' ');
+    expect(onRowDrop).not.toHaveBeenCalled();
+    expect(announcements.at(-1)).toBe('Cancelled moving Document 2.pdf.');
+
+    expect(canDropOnRow).toHaveBeenCalled();
+    for (const [target, dragged] of canDropOnRow.mock.calls) {
+      expect(target).toBe(fileRows[2]);
+      expect(dragged).toEqual([fileRows[1]]);
+    }
+  });
+
+  it('never asks canDropOnRow about a dragged row', async () => {
+    const user = userEvent.setup();
+    const canDropOnRow = vi.fn<(target: ItemRow, dragged: ItemRow[]) => boolean>(() => true);
+    const items = makeItems(10);
+    renderGrid({
+      rows: items,
+      selectionMode: 'multiple',
+      defaultSelectedRowIds: ['item-2', 'item-3'],
+      onRowDrop: () => {},
+      canDropOnRow,
+    });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Item 2');
+    await user.keyboard(' ');
+    // Over Item 3, a dragged row, then Item 4.
+    await user.keyboard('{ArrowDown}');
+    expect(announcements.at(-1)).toBe('Cannot drop on Item 3.');
+    expect(dropTargetNames()).toEqual([]);
+    await user.keyboard('{ArrowDown}');
+    expect(dropTargetNames()).toEqual(['Item 4']);
+    await user.keyboard('{Escape}');
+
+    expect(canDropOnRow).toHaveBeenCalled();
+    for (const [target] of canDropOnRow.mock.calls) {
+      expect(['item-2', 'item-3']).not.toContain(target.id);
+    }
+  });
+
+  it('Escape cancels the drag and keeps focus on the grip', async () => {
+    const user = userEvent.setup();
+    const onRowDrop = vi.fn();
+    renderFileGrid({ onRowDrop });
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Document 4.pdf');
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Escape}');
+
+    expect(onRowDrop).not.toHaveBeenCalled();
+    expect(announcements.at(-1)).toBe('Cancelled moving Document 4.pdf.');
+    // The grid did not take the Escape as leaving the cell.
+    expect(grip('Document 4.pdf')).toHaveFocus();
+    expect(draggedRowNames()).toEqual([]);
+    expect(dropTargetNames()).toEqual([]);
+  });
+
+  it('a drop the app answers by removing the dragged row leaves focus in the grid', async () => {
+    const user = userEvent.setup();
+    const consoleError = vi.spyOn(console, 'error');
+    function RemovingGrid() {
+      const [rows, setRows] = useState(fileRows);
+      return (
+        <DataGrid<FileRow>
+          gridId="removing-grid"
+          heading="Files"
+          rows={rows}
+          columns={fileColumns}
+          getRowId={(row) => row.id}
+          onRowDrop={(_target, dragged) =>
+            setRows((current) => current.filter((row) => !dragged.includes(row)))
+          }
+        />
+      );
+    }
+    render(<RemovingGrid />);
+    const announcements = recordAnnouncements(await findDragLiveRegion());
+
+    await enterGrip(user, 'Document 4.pdf');
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+    expect(screen.queryByRole('gridcell', { name: 'Document 4.pdf' })).not.toBeInTheDocument();
+    expect(announcements.at(-1)).toBe('Dropped Document 4.pdf on Folder 5.');
+    const focused = document.activeElement;
+    expect(focused?.getAttribute('role')).toBe('gridcell');
+    expect(screen.getByRole('grid')).toContainElement(focused as HTMLElement);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('passes axe', async () => {
+    const { container } = renderGrid(allLeadingColumns);
+    await findDragLiveRegion();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('the pinned entries', () => {
+  const entries: GridEntry<{ id: string }>[] = [
+    { kind: 'row', row: { id: 'first' }, rowIndex: 0 },
+    { kind: 'detail', row: { id: 'first' }, rowIndex: 0 },
+    { kind: 'row', row: { id: 'second' }, rowIndex: 1 },
+    { kind: 'row', row: { id: 'third' }, rowIndex: 2 },
+  ];
+
+  it('hold the focused entry', () => {
+    expect(pinnedEntryIndexesOf(1, null, entries)).toEqual(new Set([1]));
+    expect(pinnedEntryIndexesOf(-1, null, entries)).toEqual(new Set());
+  });
+
+  it("hold the dragged row's entry alongside the focused one", () => {
+    expect(pinnedEntryIndexesOf(0, 'third', entries)).toEqual(new Set([0, 3]));
+    expect(pinnedEntryIndexesOf(-1, 'second', entries)).toEqual(new Set([2]));
+    // Not a detail panel's entry: the row's own.
+    expect(pinnedEntryIndexesOf(-1, 'first', entries)).toEqual(new Set([0]));
+    // A row no longer shown pins nothing.
+    expect(pinnedEntryIndexesOf(-1, 'gone', entries)).toEqual(new Set());
   });
 });
