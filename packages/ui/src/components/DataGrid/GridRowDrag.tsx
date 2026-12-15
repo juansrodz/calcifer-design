@@ -372,9 +372,13 @@ export function DraggableGridRow<Row extends RowData>({
           </button>
         ),
         onGripCellKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+          if (!dragging) return;
           // dnd-kit hears a drag's keys on the document, after the cell has had them. Claimed
           // first, Escape cancels the drag and does not also leave the cell.
-          if (dragging && event.key === 'Escape') event.preventDefault();
+          if (event.key === 'Escape') event.preventDefault();
+          // dnd-kit starts listening a task after the pick-up; an arrow key before then must not
+          // scroll the body under the label.
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') event.preventDefault();
         },
       }}
     />

@@ -1,10 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
-import { installHeaderRects } from '../../../test/headerRects';
 import { createDataGridColumnHelper } from './columns';
 import { DataGrid } from './DataGrid';
 import { makeFileRows, type FileRow } from './fixtures';
@@ -418,19 +417,111 @@ function dropTargetNames(): string[] {
   );
 }
 
+/** The fixed wrapper dnd-kit sizes to the grabbed row; the floating label is its only child. */
+function dragOverlay(): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>('div')].find(
+    (element) =>
+      element.style.position === 'fixed' &&
+      element.firstElementChild?.getAttribute('aria-hidden') === 'true',
+  );
+}
+
+/** How far the overlay has moved down from where the drag started. */
+function overlayOffset(): number {
+  const transform = dragOverlay()?.style.transform ?? '';
+  const offset = /translate3d\([-\d.]+px, ([-\d.]+)px/.exec(transform)?.[1];
+  if (offset === undefined) throw new Error(`no overlay translation in "${transform}"`);
+  return Number(offset);
+}
+
+/**
+ * dnd-kit measures the floating label, the overlay's only child, as the drag's rect. It is 24px
+ * tall at the top of the grabbed row, shorter than a row, so a drag that is not centred on a row
+ * shows.
+ */
+function installDragLabelRects(): () => void {
+  const elementPrototype = HTMLElement.prototype;
+  const measureOther = elementPrototype.getBoundingClientRect;
+  elementPrototype.getBoundingClientRect = function getBoundingClientRect(this: HTMLElement) {
+    const overlay = this.parentElement;
+    if (overlay === null || overlay !== dragOverlay()) return measureOther.call(this);
+    const top = parseFloat(overlay.style.top);
+    const left = parseFloat(overlay.style.left);
+    return {
+      top,
+      left,
+      width: 200,
+      height: 24,
+      right: left + 200,
+      bottom: top + 24,
+      // eslint-disable-next-line id-length -- DOMRect names its coordinates "x" and "y"
+      x: left,
+      // eslint-disable-next-line id-length -- DOMRect names its coordinates "x" and "y"
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  };
+  return () => {
+    elementPrototype.getBoundingClientRect = measureOther;
+  };
+}
+
 describe('dragging rows onto rows', () => {
-  let restoreHeaderRects: () => void;
+  let restoreLabelRects: () => void;
   let restoreRowRects: () => void;
 
   beforeEach(() => {
-    // The header stub measures dnd-kit's overlay, which follows a drag, from its inline style.
-    restoreHeaderRects = installHeaderRects();
+    restoreLabelRects = installDragLabelRects();
     restoreRowRects = installRowRects();
   });
 
   afterEach(() => {
     restoreRowRects();
-    restoreHeaderRects();
+    restoreLabelRects();
+  });
+
+  it("each arrow key centres the drag on the next row's centre", async () => {
+    const user = userEvent.setup();
+    renderFileGrid({ onRowDrop: () => {} });
+    await findDragLiveRegion();
+
+    // Document 4.pdf is entry 3: its row spans 160 to 200, so its centre is at 180.
+    await enterGrip(user, 'Document 4.pdf');
+    await user.keyboard(' ');
+    expect(dragOverlay()).toHaveStyle({ top: '160px', height: '40px' });
+
+    // Folder 5's centre is at 220: the label's top goes to 208, 48px down from 160.
+    await user.keyboard('{ArrowDown}');
+    expect(overlayOffset()).toBe(48);
+    expect(dropTargetNames()).toEqual(['Folder 5']);
+
+    await user.keyboard('{ArrowDown}');
+    expect(overlayOffset()).toBe(88);
+    expect(dropTargetNames()).toEqual(['Document 6.pdf']);
+
+    await user.keyboard('{ArrowUp}');
+    expect(overlayOffset()).toBe(48);
+    expect(dropTargetNames()).toEqual(['Folder 5']);
+    await user.keyboard('{Escape}');
+  });
+
+  it('while dragging, an arrow key pressed before dnd-kit listens does not scroll the body', () => {
+    renderFileGrid({ onRowDrop: () => {} });
+    const fileGrip = grip('Document 4.pdf');
+    const gripCell = fileGrip.closest('td');
+    if (gripCell === null) throw new Error('no grip cell');
+    act(() => gripCell.focus());
+    fireEvent.keyDown(gripCell, { key: 'Enter', code: 'Enter' });
+    expect(fileGrip).toHaveFocus();
+
+    // Before the pick-up the arrow keys are left to the page.
+    expect(fireEvent.keyDown(fileGrip, { key: 'ArrowDown', code: 'ArrowDown' })).toBe(true);
+    fireEvent.keyDown(fileGrip, { key: ' ', code: 'Space' });
+    expect(draggedRowNames()).toEqual(['Document 4.pdf']);
+    // dnd-kit starts listening on the document a task later; the grip claims the key until then.
+    expect(fireEvent.keyDown(fileGrip, { key: 'ArrowDown', code: 'ArrowDown' })).toBe(false);
+    expect(fireEvent.keyDown(fileGrip, { key: 'ArrowUp', code: 'ArrowUp' })).toBe(false);
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
   });
 
   it('the grip is a native button described by the instructions', async () => {
