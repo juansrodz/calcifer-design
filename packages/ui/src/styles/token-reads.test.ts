@@ -1387,7 +1387,7 @@ const expectations: ReadonlyArray<Expectation> = [
     // target its outline in the highlight colour, and the label and its count a border.
     file: 'components/DataGrid/DataGrid.module.css',
     rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{([^}]*)\}/m,
-    contains: ['outline-style: dashed;', 'outline-color: CanvasText;'],
+    contains: ['outline: 1px dashed CanvasText;'],
     lacks: [],
   },
   {
@@ -1400,6 +1400,20 @@ const expectations: ReadonlyArray<Expectation> = [
     file: 'components/DataGrid/DataGrid.module.css',
     rule: /^@media \(forced-colors: active\) \{\n {2}\.row\[data-dragged\] \{(?:(?!^\})[\s\S])*?^ {2}\.rowDragCopy,\n {2}\.rowDragCount \{([^}]*)\}/m,
     contains: ['border: 1px solid CanvasText;'],
+    lacks: [],
+  },
+  {
+    // Over a drag of files the overlay keeps its dashed edge in the highlight colour and no tint;
+    // the badge opts out of forced colours so no backplate hides its text.
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.fileDrop \{([^}]*)\}/m,
+    contains: ['border-color: Highlight;', 'background: transparent;'],
+    lacks: [],
+  },
+  {
+    file: 'components/DataGrid/DataGrid.module.css',
+    rule: /^@media \(forced-colors: active\) \{\n {2}\.fileDrop \{[^}]*\}\n\n {2}\.fileDropBadge \{([^}]*)\}/m,
+    contains: ['forced-color-adjust: none;', 'background: Highlight;', 'color: HighlightText;'],
     lacks: [],
   },
   {

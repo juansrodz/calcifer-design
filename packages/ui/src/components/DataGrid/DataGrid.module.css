@@ -728,25 +728,30 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
 /* Pinned cells are sticky and opaque and paint over the row's outline, so each draws the outline's
    top and bottom for its own part, and at the row's ends its side too. */
 .row[data-drop-target] > .pinnedCell {
-  box-shadow:
+  --drop-edges:
     inset 0 var(--focus-ring-width) 0 var(--color-accent),
     inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+  --drop-edges-with-start: inset var(--focus-ring-width) 0 0 var(--color-accent), var(--drop-edges);
+  --drop-edges-with-end:
+    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent), var(--drop-edges);
+
+  box-shadow: var(--drop-edges);
 }
 
-.row[data-drop-target] > .pinnedCell:first-child,
+.row[data-drop-target] > .pinnedCell:first-child {
+  box-shadow: var(--drop-edges-with-start);
+}
+
+.row[data-drop-target] > .pinnedCell:last-child {
+  box-shadow: var(--drop-edges-with-end);
+}
+
 .table[data-rtl] .row[data-drop-target] > .pinnedCell:last-child {
-  box-shadow:
-    inset var(--focus-ring-width) 0 0 var(--color-accent),
-    inset 0 var(--focus-ring-width) 0 var(--color-accent),
-    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+  box-shadow: var(--drop-edges-with-start);
 }
 
-.row[data-drop-target] > .pinnedCell:last-child,
 .table[data-rtl] .row[data-drop-target] > .pinnedCell:first-child {
-  box-shadow:
-    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent),
-    inset 0 var(--focus-ring-width) 0 var(--color-accent),
-    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+  box-shadow: var(--drop-edges-with-end);
 }
 
 /* The label that follows a row drag, portalled out of the table, in the column copy's style: the
@@ -796,10 +801,8 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
    highlight colour and give the label and its count a border. */
 @media (forced-colors: active) {
   .row[data-dragged] {
-    outline-style: dashed;
-    outline-width: 1px;
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
-    outline-color: CanvasText;
+    outline: 1px dashed CanvasText;
     outline-offset: -1px;
   }
 
@@ -1169,8 +1172,8 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   font-weight: var(--font-weight-label);
 }
 
-/* Forced colours drop the tint and the accent: the border and the badge take the highlight colour,
-   and the overlay stays clear so the rows show through. */
+/* Forced colours drop the tint and the accent: the border and the badge take the highlight colour.
+   The badge opts out of the browser's recolouring, whose backplate hid its text. */
 @media (forced-colors: active) {
   .fileDrop {
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
@@ -1179,6 +1182,7 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   }
 
   .fileDropBadge {
+    forced-color-adjust: none;
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
     border: 1px solid Highlight;
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
