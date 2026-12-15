@@ -45,6 +45,7 @@ import { useGridHighlight } from './useGridHighlight';
 import { useGridMoreMenu } from './useGridMoreMenu';
 import { useColumnControls } from './useColumnControls';
 import { useColumnLayout } from './useColumnLayout';
+import { useFileDrop } from './useFileDrop';
 import { useGridQuery } from './useGridQuery';
 import { useGridMetrics } from './useGridMetrics';
 import { cellControlSelector, useGridKeyboard } from './useGridKeyboard';
@@ -151,6 +152,7 @@ export function DataGrid<Row extends RowData>({
   moreMenuItems,
   enableExport = false,
   onExport,
+  onFilesDrop,
   labels,
 }: DataGridProps<Row>) {
   const serverMode = mode === 'server';
@@ -266,6 +268,7 @@ export function DataGrid<Row extends RowData>({
   const headingId = useId();
   const panelIdPrefix = useId();
   const resolvedLabels = resolveDataGridLabels(labels);
+  const fileDrop = useFileDrop(onFilesDrop);
   // Called from event handlers only, after the settings below exist.
   const noteUserLayoutChange = () => gridSettings.noteUserLayoutChange();
   const columnLayout = useColumnLayout({
@@ -804,6 +807,7 @@ export function DataGrid<Row extends RowData>({
     <section
       className={fill ? `${styles.card} ${styles.fill}` : styles.card}
       aria-labelledby={headingId}
+      {...fileDrop.handlers}
     >
       <GridCardHeader
         heading={heading}
@@ -983,6 +987,11 @@ export function DataGrid<Row extends RowData>({
           <span className={styles.rowCount}>{rowCountText}</span>
         </footer>
       )}
+      {fileDrop.over ? (
+        <div className={styles.fileDrop} aria-hidden="true">
+          <span className={styles.fileDropBadge}>{resolvedLabels.dropFiles}</span>
+        </div>
+      ) : null}
     </section>
   );
 }
