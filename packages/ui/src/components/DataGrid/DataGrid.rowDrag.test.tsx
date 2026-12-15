@@ -611,6 +611,63 @@ describe('dragging rows onto rows', () => {
     expect(grip('Document 4.pdf')).toHaveFocus();
   });
 
+  describe('rows the app replaces mid-drag', () => {
+    function rerenderedGrid(rows: FileRow[], onRowDrop: FileGridProps['onRowDrop']) {
+      return (
+        <DataGrid<FileRow>
+          gridId="file-drag-grid"
+          heading="Files"
+          rows={rows}
+          columns={fileColumns}
+          getRowId={(row) => row.id}
+          onRowDrop={onRowDrop}
+        />
+      );
+    }
+
+    it('drop nothing once the grabbed row is gone', async () => {
+      const user = userEvent.setup();
+      const onRowDrop = vi.fn();
+      const { rerender } = renderFileGrid({ onRowDrop });
+      const announcements = recordAnnouncements(await findDragLiveRegion());
+
+      await enterGrip(user, 'Document 6.pdf');
+      await user.keyboard(' ');
+      await user.keyboard('{ArrowUp}');
+      expect(dropTargetNames()).toEqual(['Folder 5']);
+      rerender(
+        rerenderedGrid(
+          fileRows.filter((row) => row.id !== 'entry-6'),
+          onRowDrop,
+        ),
+      );
+      await user.keyboard(' ');
+
+      expect(onRowDrop).not.toHaveBeenCalled();
+      expect(announcements.at(-1)).toBe('Cancelled moving Document 6.pdf.');
+    });
+
+    it('hand over the rows as they are at the drop', async () => {
+      const user = userEvent.setup();
+      const onRowDrop = vi.fn();
+      const { rerender } = renderFileGrid({ onRowDrop });
+      await findDragLiveRegion();
+
+      await enterGrip(user, 'Document 4.pdf');
+      await user.keyboard(' ');
+      await user.keyboard('{ArrowDown}');
+      const refetched = fileRows.map((row) => ({ ...row }));
+      rerender(rerenderedGrid(refetched, onRowDrop));
+      await user.keyboard(' ');
+
+      expect(onRowDrop).toHaveBeenCalledTimes(1);
+      const [target, dragged] = onRowDrop.mock.calls[0] as [FileRow, FileRow[]];
+      expect(target).toBe(refetched[4]);
+      expect(dragged).toHaveLength(1);
+      expect(dragged[0]).toBe(refetched[3]);
+    });
+  });
+
   it('a drop the app answers by removing the dragged row leaves focus in the grid', async () => {
     const user = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error');

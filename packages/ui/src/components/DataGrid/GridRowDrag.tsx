@@ -152,6 +152,8 @@ export function GridRowDrag<Row extends RowData>({
   const announcedOverIdRef = useRef<UniqueIdentifier | null>(null);
   // Whether each row takes the dragged rows, asked once per row per drag.
   const verdictsRef = useRef(new Map<string, boolean>());
+  // How the last drag ended, worked out by its handler for the announcement that follows.
+  const endingRef = useRef<string | undefined>(undefined);
   const rowsById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
   const collisionDetection = useMemo(
     () => rowCollisionDetectionWithin(visibleBodyOf),
@@ -173,6 +175,12 @@ export function GridRowDrag<Row extends RowData>({
   const draggedText = (picked: PickedUpRows<Row>) =>
     labels.draggedRows(picked.label, picked.rows.length);
 
+  const takeEnding = () => {
+    const ending = endingRef.current;
+    endingRef.current = undefined;
+    return ending;
+  };
+
   const announcements: Announcements = {
     onDragStart: ({ active }) => {
       const picked = pickedUpRef.current;
@@ -190,18 +198,8 @@ export function GridRowDrag<Row extends RowData>({
         ? labels.rowDropTarget(targetLabel)
         : labels.rowNoDropTarget(targetLabel);
     },
-    onDragEnd: ({ over }) => {
-      const picked = pickedUpRef.current;
-      if (picked === null) return undefined;
-      const target = over === null ? undefined : rowsById.get(String(over.id));
-      return target !== undefined && dropAllowedOn(target.id)
-        ? labels.rowsDropped(draggedText(picked), rowLabelOf(target))
-        : labels.rowMoveCancelled(draggedText(picked));
-    },
-    onDragCancel: () => {
-      const picked = pickedUpRef.current;
-      return picked === null ? undefined : labels.rowMoveCancelled(draggedText(picked));
-    },
+    onDragEnd: takeEnding,
+    onDragCancel: takeEnding,
   };
 
   const handleDragStart = ({ active }: DragStartEvent) => {
@@ -236,19 +234,39 @@ export function GridRowDrag<Row extends RowData>({
     setDropTargetId(overId !== null && dropAllowedOn(overId) ? overId : null);
   };
 
-  const finishDrag = () => {
+  const finishDrag = (ending: string | undefined) => {
+    endingRef.current = ending;
+    pickedUpRef.current = null;
+    verdictsRef.current = new Map();
     setPickedUp(null);
     setDropTargetId(null);
     onDragRowChange(null);
   };
 
-  const handleDragEnd = ({ over }: DragEndEvent) => {
-    finishDrag();
+  const handleDragCancel = () => {
     const picked = pickedUpRef.current;
-    if (picked === null || over === null) return;
-    const target = rowsById.get(String(over.id));
-    if (target === undefined || !dropAllowedOn(target.id)) return;
-    onRowDrop(target.original, picked.rows);
+    finishDrag(picked === null ? undefined : labels.rowMoveCancelled(draggedText(picked)));
+  };
+
+  const handleDragEnd = ({ over }: DragEndEvent) => {
+    const picked = pickedUpRef.current;
+    if (picked === null) {
+      finishDrag(undefined);
+      return;
+    }
+    const target = over === null ? undefined : rowsById.get(String(over.id));
+    // A drag whose grabbed row the app has since taken away drops nothing.
+    if (target === undefined || !rowsById.has(picked.rowId) || !dropAllowedOn(target.id)) {
+      finishDrag(labels.rowMoveCancelled(draggedText(picked)));
+      return;
+    }
+    // The dragged rows as the app holds them now, less any it has taken away.
+    const dragged = [...picked.ids].flatMap((draggedId) => {
+      const draggedRow = rowsById.get(draggedId);
+      return draggedRow === undefined ? [] : [draggedRow.original];
+    });
+    finishDrag(labels.rowsDropped(draggedText(picked), rowLabelOf(target)));
+    onRowDrop(target.original, dragged);
   };
 
   const dragState = useMemo<RowDragState>(
@@ -271,7 +289,7 @@ export function GridRowDrag<Row extends RowData>({
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
-      onDragCancel={finishDrag}
+      onDragCancel={handleDragCancel}
     >
       <RowDragStateContext.Provider value={dragState}>{children}</RowDragStateContext.Provider>
       {pickedUp !== null && portalTarget !== undefined
