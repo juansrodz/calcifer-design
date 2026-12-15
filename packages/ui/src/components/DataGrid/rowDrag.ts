@@ -67,10 +67,22 @@ export const rowKeyboardCoordinates: KeyboardCoordinateGetter = (event, { contex
 /* eslint-enable id-length */
 
 /**
- * The row under the pointer when there is one to read, and else (a keyboard drag) the row whose
- * centre is closest to the drag's.
+ * The row under the pointer, and without one (a keyboard drag) the row closest to the drag's centre.
+ * Rows hidden under the header band, the footer or past the card's edge never take a pointer drop.
  */
-export const rowCollisionDetection: CollisionDetection = (collisionArguments) =>
-  collisionArguments.pointerCoordinates === null
-    ? closestCenter(collisionArguments)
-    : pointerWithin(collisionArguments);
+export function rowCollisionDetectionWithin(
+  visibleBodyOf: () => ClientRect | null,
+): CollisionDetection {
+  return (collisionArguments) => {
+    const pointer = collisionArguments.pointerCoordinates;
+    if (pointer === null) return closestCenter(collisionArguments);
+    const body = visibleBodyOf();
+    const inBody =
+      body !== null &&
+      pointer.x >= body.left &&
+      pointer.x <= body.right &&
+      pointer.y >= body.top &&
+      pointer.y <= body.bottom;
+    return inBody ? pointerWithin(collisionArguments) : [];
+  };
+}

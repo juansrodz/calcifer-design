@@ -13,6 +13,7 @@ import {
   type DraggableSyntheticListeners,
   type DragEndEvent,
   type DragOverEvent,
+  type ClientRect,
   type DragStartEvent,
   type MeasuringConfiguration,
   type UniqueIdentifier,
@@ -40,7 +41,7 @@ import {
 } from './GridColumnReorder';
 import { GridRow, type GridRowProps } from './GridRow';
 import type { DataGridLabels } from './labels';
-import { draggedRowIdsOf, rowCollisionDetection, rowKeyboardCoordinates } from './rowDrag';
+import { draggedRowIdsOf, rowCollisionDetectionWithin, rowKeyboardCoordinates } from './rowDrag';
 
 /** A shown row, as the grid's row model holds it. */
 export interface DragRow<Row> {
@@ -70,6 +71,8 @@ export interface GridRowDragProps<Row extends RowData> {
   /** The row whose grip carries a drag, as the drag starts, and `null` as it ends. */
   onDragRowChange: (rowId: string | null) => void;
   labels: GridRowDragLabels;
+  /** The part of the body the user can see, below the header band, or `null` before layout. */
+  visibleBodyOf: () => ClientRect | null;
   /** The body rows, the draggable ones rendered as `DraggableGridRow`. */
   children: ReactNode;
 }
@@ -117,6 +120,7 @@ export function GridRowDrag<Row extends RowData>({
   onRowDrop,
   onDragRowChange,
   labels,
+  visibleBodyOf,
   children,
 }: GridRowDragProps<Row>) {
   const contextId = useId();
@@ -137,6 +141,10 @@ export function GridRowDrag<Row extends RowData>({
   // Whether each row takes the dragged rows, asked once per row per drag.
   const verdictsRef = useRef(new Map<string, boolean>());
   const rowsById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
+  const collisionDetection = useMemo(
+    () => rowCollisionDetectionWithin(visibleBodyOf),
+    [visibleBodyOf],
+  );
 
   /** A dragged row never takes the drop, and `canDropOnRow` is not asked about it. */
   const dropAllowedOn = (targetId: string): boolean => {
@@ -241,7 +249,7 @@ export function GridRowDrag<Row extends RowData>({
     <DndContext
       id={contextId}
       sensors={sensors}
-      collisionDetection={rowCollisionDetection}
+      collisionDetection={collisionDetection}
       measuring={rowMeasuring}
       accessibility={{
         announcements,

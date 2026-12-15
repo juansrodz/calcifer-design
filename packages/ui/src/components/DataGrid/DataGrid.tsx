@@ -361,6 +361,21 @@ export function DataGrid<Row extends RowData>({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
+  // The scroll area less the sticky header band: the only place a pointer drag can drop rows.
+  const visibleBodyOf = useCallback(() => {
+    const scrollElement = scrollRef.current;
+    if (scrollElement === null) return null;
+    const scrollRect = scrollElement.getBoundingClientRect();
+    const top = Math.max(scrollRect.top, headRef.current?.getBoundingClientRect().bottom ?? 0);
+    return {
+      top,
+      left: scrollRect.left,
+      right: scrollRect.right,
+      bottom: scrollRect.bottom,
+      width: scrollRect.width,
+      height: Math.max(scrollRect.bottom - top, 0),
+    };
+  }, []);
   const tableRows = table.getRowModel().rows;
   const entries = useGridEntries(tableRows, expansion.expandedIds, (row) =>
     isExpandable(row.original),
@@ -983,6 +998,7 @@ export function DataGrid<Row extends RowData>({
                 onRowDrop={onRowDrop}
                 onDragRowChange={setDraggedRowId}
                 labels={resolvedLabels}
+                visibleBodyOf={visibleBodyOf}
               >
                 {bodyRows}
               </GridRowDrag>

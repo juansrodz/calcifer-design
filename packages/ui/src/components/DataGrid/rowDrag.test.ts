@@ -8,7 +8,7 @@ import type {
 } from '@dnd-kit/core';
 import { describe, expect, it } from 'vitest';
 import { defaultDataGridLabels } from './labels';
-import { draggedRowIdsOf, rowCollisionDetection, rowKeyboardCoordinates } from './rowDrag';
+import { draggedRowIdsOf, rowCollisionDetectionWithin, rowKeyboardCoordinates } from './rowDrag';
 
 /* eslint-disable id-length -- dnd-kit's coordinates are named "x" and "y" */
 
@@ -192,7 +192,7 @@ describe('rowKeyboardCoordinates', () => {
   });
 });
 
-describe('rowCollisionDetection', () => {
+describe('rowCollisionDetectionWithin', () => {
   const rows = rowsOf(3);
   const baseArguments = {
     active: activeRow,
@@ -200,6 +200,8 @@ describe('rowCollisionDetection', () => {
     droppableRects: rows.droppableRects,
     droppableContainers: rows.droppableContainers.toArray(),
   };
+  // The visible body: every row is in view.
+  const rowCollisionDetection = rowCollisionDetectionWithin(() => rectOf(0, 120));
 
   it('picks the row under the pointer when there are pointer coordinates', () => {
     // The drag copy is centred on row-0, but the pointer is over row-2: the pointer wins.
@@ -216,6 +218,29 @@ describe('rowCollisionDetection', () => {
       pointerCoordinates: { x: 500, y: 100 },
     });
     expect(collisions).toEqual([]);
+  });
+
+  it('finds no row under the pointer outside the visible body, as under the header band', () => {
+    // The body shows 30 to 90: row-0 runs under the header band above it, row-2 under the footer.
+    const clipped = rowCollisionDetectionWithin(() => rectOf(30, 60));
+    const over = (y: number) =>
+      clipped({ ...baseArguments, pointerCoordinates: { x: 50, y } }).map(
+        (collision) => collision.id,
+      );
+    expect(over(10)).toEqual([]);
+    expect(over(100)).toEqual([]);
+    expect(over(50)).toEqual(['row-1']);
+    // Beside the body, where a row runs on past the scroll area's edge.
+    expect(
+      clipped({ ...baseArguments, pointerCoordinates: { x: 250, y: 50 } }).map(
+        (collision) => collision.id,
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds no row under the pointer while the body is not measured', () => {
+    const unmeasured = rowCollisionDetectionWithin(() => null);
+    expect(unmeasured({ ...baseArguments, pointerCoordinates: { x: 50, y: 50 } })).toEqual([]);
   });
 
   it('picks the closest centre when there are no pointer coordinates', () => {
