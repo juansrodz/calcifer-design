@@ -141,11 +141,8 @@ const rowKeyboardCodes: KeyboardCodes = {
 };
 
 /**
- * Lets the user drop rows onto another row, with the pointer (a drag of at least 4px from a grip)
- * or the keyboard (Space on a grip, the up and down arrow keys, Space to drop, Escape or Tab to
- * cancel). A grabbed row that is selected carries the whole selection. Every step is announced
- * through dnd-kit's live region, and a label follows a drag; both go into the theme scope's portal
- * host. Renders no element of its own, so it can wrap the rows inside the body.
+ * Lets the user drop rows onto a row by pointer or keyboard; a selected row carries the selection.
+ * Renders no element, so it can wrap the body's rows; its announcements and label are portalled.
  */
 export function GridRowDrag<Row extends RowData>({
   rows,
@@ -182,6 +179,12 @@ export function GridRowDrag<Row extends RowData>({
   // How the last drag ended, worked out by its handler for the announcement that follows.
   const endingRef = useRef<string | undefined>(undefined);
   const rowsById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
+  // The rows with these ids as the app holds them now, less any it has taken away.
+  const originalsOf = (rowIds: Iterable<string>): Row[] =>
+    [...rowIds].flatMap((rowId) => {
+      const row = rowsById.get(rowId);
+      return row === undefined ? [] : [row.original];
+    });
   const collisionDetection = useMemo(
     () => rowCollisionDetectionWithin(visibleBodyOf),
     [visibleBodyOf],
@@ -242,10 +245,7 @@ export function GridRowDrag<Row extends RowData>({
       rowId,
       label: rowLabelOf(grabbed),
       ids: new Set(draggedIds),
-      rows: draggedIds.flatMap((draggedId) => {
-        const draggedRow = rowsById.get(draggedId);
-        return draggedRow === undefined ? [] : [draggedRow.original];
-      }),
+      rows: originalsOf(draggedIds),
     };
     pickedUpRef.current = picked;
     announcedOverIdRef.current = active.id;
@@ -288,11 +288,7 @@ export function GridRowDrag<Row extends RowData>({
       finishDrag(labels.rowMoveCancelled(draggedText(picked)));
       return;
     }
-    // The dragged rows as the app holds them now, less any it has taken away.
-    const dragged = [...picked.ids].flatMap((draggedId) => {
-      const draggedRow = rowsById.get(draggedId);
-      return draggedRow === undefined ? [] : [draggedRow.original];
-    });
+    const dragged = originalsOf(picked.ids);
     finishDrag(labels.rowsDropped(draggedText(picked), rowLabelOf(target)));
     onRowDrop(target.original, dragged);
   };
