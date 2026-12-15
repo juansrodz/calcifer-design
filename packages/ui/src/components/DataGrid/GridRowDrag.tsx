@@ -3,7 +3,6 @@ import {
   DragOverlay,
   KeyboardCode,
   KeyboardSensor,
-  MeasuringStrategy,
   PointerSensor,
   useDraggable,
   useDroppable,
@@ -17,7 +16,6 @@ import {
   type ClientRect,
   type DragStartEvent,
   type KeyboardCodes,
-  type MeasuringConfiguration,
   type Modifier,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
@@ -101,11 +99,6 @@ const RowDragStateContext = createContext<RowDragState>({
   draggedIds: noRowIds,
   dropTargetId: null,
 });
-
-// Rows the virtualiser renders mid-drag become targets as soon as they are measured.
-const rowMeasuring: MeasuringConfiguration = {
-  droppable: { strategy: MeasuringStrategy.Always },
-};
 
 const noOffset: ViewportOffset = { left: 0, top: 0 };
 
@@ -314,7 +307,6 @@ export function GridRowDrag<Row extends RowData>({
       id={contextId}
       sensors={sensors}
       collisionDetection={collisionDetection}
-      measuring={rowMeasuring}
       accessibility={{
         announcements,
         screenReaderInstructions: { draggable: labels.moveRowInstructions },
