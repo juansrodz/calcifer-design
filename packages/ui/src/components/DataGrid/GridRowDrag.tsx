@@ -142,10 +142,10 @@ const rowKeyboardCodes: KeyboardCodes = {
 
 /**
  * Lets the user drop rows onto another row, with the pointer (a drag of at least 4px from a grip)
- * or the keyboard (Space on a grip, the up and down arrow keys, Space to drop, Escape to cancel).
- * A grabbed row that is selected carries the whole selection. Every step is announced through
- * dnd-kit's live region, and a label follows a drag; both go into the theme scope's portal host.
- * Renders no element of its own, so it can wrap the rows inside the body.
+ * or the keyboard (Space on a grip, the up and down arrow keys, Space to drop, Escape or Tab to
+ * cancel). A grabbed row that is selected carries the whole selection. Every step is announced
+ * through dnd-kit's live region, and a label follows a drag; both go into the theme scope's portal
+ * host. Renders no element of its own, so it can wrap the rows inside the body.
  */
 export function GridRowDrag<Row extends RowData>({
   rows,
