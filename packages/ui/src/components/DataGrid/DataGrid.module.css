@@ -718,41 +718,6 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   opacity: 0.55;
 }
 
-/* The row a drag would drop onto: an accent outline just inside its edges. */
-.row[data-drop-target] {
-  outline: var(--focus-ring-width) solid var(--color-accent);
-  outline-offset: calc(var(--focus-ring-width) * -1);
-}
-
-/* Pinned cells are sticky and opaque and paint over the row's outline, so each draws the outline's
-   top and bottom for its own part, and at the row's ends its side too. */
-.row[data-drop-target] > .pinnedCell {
-  --drop-edges:
-    inset 0 var(--focus-ring-width) 0 var(--color-accent),
-    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
-  --drop-edges-with-start: inset var(--focus-ring-width) 0 0 var(--color-accent), var(--drop-edges);
-  --drop-edges-with-end:
-    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent), var(--drop-edges);
-
-  box-shadow: var(--drop-edges);
-}
-
-.row[data-drop-target] > .pinnedCell:first-child {
-  box-shadow: var(--drop-edges-with-start);
-}
-
-.row[data-drop-target] > .pinnedCell:last-child {
-  box-shadow: var(--drop-edges-with-end);
-}
-
-.table[data-rtl] .row[data-drop-target] > .pinnedCell:last-child {
-  box-shadow: var(--drop-edges-with-start);
-}
-
-.table[data-rtl] .row[data-drop-target] > .pinnedCell:first-child {
-  box-shadow: var(--drop-edges-with-end);
-}
-
 /* The label that follows a row drag, portalled out of the table, in the column copy's style: the
    grip, the grabbed row's label and, for several rows, how many. */
 .rowDragCopy {
@@ -796,26 +761,13 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   text-align: center;
 }
 
-/* Forced colours keep the faded rows faded and dash their edges, outline the target in the
-   highlight colour and give the label and its count a border. */
+/* Forced colours keep the faded rows faded and dash their edges, and give the label and its count
+   a border. */
 @media (forced-colors: active) {
   .row[data-dragged] {
     /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
     outline: 1px dashed CanvasText;
     outline-offset: -1px;
-  }
-
-  .row[data-drop-target],
-  .row[data-drop-target] > .pinnedCell {
-    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
-    outline-color: Highlight;
-  }
-
-  /* Forced colours drop the pinned cells' edges, so each outlines its own part of the row. */
-  .row[data-drop-target] > .pinnedCell {
-    outline-style: solid;
-    outline-width: var(--focus-ring-width);
-    outline-offset: calc(var(--focus-ring-width) * -1);
   }
 
   .rowDragCopy,
@@ -968,6 +920,19 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   color: var(--color-selected-soft-text);
 }
 
+/* The row a drag would drop onto: accent edges just inside it. Its cells draw them, as no row
+   outline shows under sticky pinned cells, nor in every browser. */
+.row[data-drop-target] > .cell {
+  --drop-edges:
+    inset 0 var(--focus-ring-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-ring-width) * -1) 0 var(--color-accent);
+  --drop-edges-with-start: inset var(--focus-ring-width) 0 0 var(--color-accent), var(--drop-edges);
+  --drop-edges-with-end:
+    inset calc(var(--focus-ring-width) * -1) 0 0 var(--color-accent), var(--drop-edges);
+
+  box-shadow: var(--drop-edges);
+}
+
 /*
  * Compact cells keep to one line; the full text is the cell's title. Pinned cells keep their own
  * width and let their controls' focus rings show.
@@ -984,6 +949,32 @@ tr:not(:first-child) > :is(.cell, .detailCell, .errorCell) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The end cells add the row's sides. */
+.row[data-drop-target] > .cell:first-child {
+  box-shadow: var(--drop-edges-with-start);
+}
+
+.row[data-drop-target] > .cell:last-child {
+  box-shadow: var(--drop-edges-with-end);
+}
+
+.table[data-rtl] .row[data-drop-target] > .cell:last-child {
+  box-shadow: var(--drop-edges-with-start);
+}
+
+.table[data-rtl] .row[data-drop-target] > .cell:first-child {
+  box-shadow: var(--drop-edges-with-end);
+}
+
+/* Forced colours drop the cells' edges, so each outlines its own part of the row. */
+@media (forced-colors: active) {
+  .row[data-drop-target] > .cell {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a system colour; no token can be one */
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
 }
 
 /* The message fills the body's width, centred, under the header band. */
