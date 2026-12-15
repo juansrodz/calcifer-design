@@ -406,6 +406,7 @@ describe('@calcifer-design/ui dist', () => {
       'moveRow',
       'moveRowInstructions',
       'draggedRows',
+      'draggedCount',
       'rowsPickedUp',
       'rowDropTarget',
       'rowNoDropTarget',

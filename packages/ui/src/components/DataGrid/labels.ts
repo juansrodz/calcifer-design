@@ -62,6 +62,8 @@ export interface DataGridLabels {
   moveRowInstructions: string;
   /** Names the rows being dragged in the announcements: the row's label, or how many rows. */
   draggedRows: (rowLabel: string, count: number) => string;
+  /** The count badge on the label that follows a drag of more than one row. */
+  draggedCount: (count: number) => string;
   /** Announced as rows are picked up; `draggedRows` is what that key makes of them. */
   rowsPickedUp: (draggedRows: string) => string;
   /** Announced as picked-up rows move over a row that takes them. */
@@ -187,6 +189,7 @@ export const defaultDataGridLabels: DataGridLabels = {
   moveRowInstructions:
     'To drop rows onto another row, press Space to pick them up, use the up and down arrow keys to choose a row, then press Space to drop them or Escape to cancel.',
   draggedRows: (rowLabel, count) => (count === 1 ? rowLabel : `${numberFormat.format(count)} rows`),
+  draggedCount: (count) => numberFormat.format(count),
   rowsPickedUp: (draggedRows) => `Picked up ${draggedRows}.`,
   rowDropTarget: (targetLabel) => `Over ${targetLabel}.`,
   rowNoDropTarget: (targetLabel) => `Cannot drop on ${targetLabel}.`,

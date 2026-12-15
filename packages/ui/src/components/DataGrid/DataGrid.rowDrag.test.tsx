@@ -621,6 +621,23 @@ describe('dragging rows onto rows', () => {
       await user.keyboard('{Escape}');
     });
 
+    it('shows how many rows it carries through the draggedCount label', async () => {
+      placeGrips(0);
+      const user = userEvent.setup();
+      renderFileGrid({
+        onRowDrop: () => {},
+        selectionMode: 'multiple',
+        defaultSelectedRowIds: ['entry-2', 'entry-3'],
+        labels: { draggedCount: (count) => `${count} st` },
+      });
+      await findDragLiveRegion();
+
+      await enterGrip(user, 'Document 2.pdf');
+      await user.keyboard(' ');
+      expect(dragOverlay()).toHaveTextContent('Document 2.pdf2 st');
+      await user.keyboard('{Escape}');
+    });
+
     it("ends at the grip's right edge in a right-to-left page", async () => {
       const stylesheet = document.createElement('style');
       stylesheet.textContent = 'html { direction: rtl; }';

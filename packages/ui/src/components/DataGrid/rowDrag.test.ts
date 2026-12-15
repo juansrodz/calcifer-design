@@ -273,6 +273,11 @@ describe('row drag labels', () => {
     expect(labels.draggedRows('Document 4.pdf', 1200)).toBe('1,200 rows');
   });
 
+  it("formats the label's count badge as the announcements format the count", () => {
+    expect(labels.draggedCount(2)).toBe('2');
+    expect(labels.draggedCount(1200)).toBe('1,200');
+  });
+
   it('announces each step of a drag', () => {
     expect(labels.rowsPickedUp('2 rows')).toBe('Picked up 2 rows.');
     expect(labels.rowDropTarget('Folder 5')).toBe('Over Folder 5.');

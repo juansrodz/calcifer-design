@@ -55,6 +55,7 @@ export type GridRowDragLabels = Pick<
   DataGridLabels,
   | 'moveRowInstructions'
   | 'draggedRows'
+  | 'draggedCount'
   | 'rowsPickedUp'
   | 'rowDropTarget'
   | 'rowNoDropTarget'
@@ -333,7 +334,7 @@ export function GridRowDrag<Row extends RowData>({
                 <GripIcon />
                 <span className={styles.rowDragLabel}>{pickedUp.label}</span>
                 {draggedCount > 1 ? (
-                  <span className={styles.rowDragCount}>{draggedCount}</span>
+                  <span className={styles.rowDragCount}>{labels.draggedCount(draggedCount)}</span>
                 ) : null}
               </div>
             </DragOverlay>,

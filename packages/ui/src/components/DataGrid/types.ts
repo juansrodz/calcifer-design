@@ -283,9 +283,10 @@ export interface DataGridProps<Row extends RowData> {
    */
   onRowDrop?: (target: Row, dragged: Row[]) => void;
   /**
-   * Whether `target` takes the `dragged` rows, asked while they are over it. A row that refuses
-   * them shows no drop outline and a drop on it calls nothing. Never asked of a dragged row.
-   * Defaults to true; has no effect without `onRowDrop`.
+   * Whether `target` takes the `dragged` rows, asked as they first move over it. The answer is kept
+   * for the rest of that drag, so the row is asked once per drag. A row that refuses them shows no
+   * drop outline and a drop on it calls nothing. Never asked of a dragged row. Defaults to true;
+   * has no effect without `onRowDrop`.
    */
   canDropOnRow?: (target: Row, dragged: Row[]) => boolean;
   /**
