@@ -33,6 +33,15 @@ function renderGrid(overrides: Partial<GridProps> = {}) {
   );
 }
 
+/** CSS with its whitespace collapsed, and none just inside parentheses. */
+function onOneLine(css: string): string {
+  return css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+}
+
+/** The start's room: the sum of the leading columns' rooms. */
+const leadingSizeDeclaration =
+  '--data-grid-leading-size: calc(var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room));';
+
 const columnHelper = createDataGridColumnHelper<InventoryRow>();
 
 const pinnedColumns = columnHelper.columns([
@@ -475,11 +484,9 @@ describe('widths and pinning', () => {
     expect(screen.getByRole('columnheader', { name: 'Name' }).style.insetInlineStart).toBe(
       'calc(var(--data-grid-leading-size) + 120px)',
     );
-    // ...which the stylesheet makes the sum of the rooms the columns the table has take.
+    // ...which the stylesheet makes the sum of the leading columns' rooms.
     const stylesheet = readFileSync(join(import.meta.dirname, 'DataGrid.module.css'), 'utf8');
-    expect(stylesheet.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toContain(
-      '--data-grid-leading-size: calc(var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room));',
-    );
+    expect(onOneLine(stylesheet)).toContain(leadingSizeDeclaration);
   });
 
   describe('in a narrow view', () => {
@@ -718,9 +725,7 @@ describe('widths and pinning', () => {
       expect(tableBody).toContain('--data-grid-select-room: 0px;');
       expect(tableBody).toContain('--data-grid-expand-room: 0px;');
       expect(tableBody).toContain('--data-grid-drag-room: 0px;');
-      expect(tableBody.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toContain(
-        '--data-grid-leading-size: calc(var(--data-grid-select-room) + var(--data-grid-expand-room) + var(--data-grid-drag-room));',
-      );
+      expect(onOneLine(tableBody)).toContain(leadingSizeDeclaration);
       expect(tableBody).toContain('--data-grid-trailing-size: 0px;');
       expect(blockBody(stylesheet, '.table[data-select-column]')).toContain(
         '--data-grid-select-room: var(--data-grid-select-size);',
