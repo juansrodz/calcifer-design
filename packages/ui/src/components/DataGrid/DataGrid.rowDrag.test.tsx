@@ -6,6 +6,7 @@ import { axe } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
 import {
   dragOverlay,
+  enterGrip,
   findDragLiveRegion,
   installDragLabelRects,
   installRowRects,
@@ -361,33 +362,27 @@ function recordAnnouncements(region: HTMLElement): string[] {
   return announcements;
 }
 
-/** Focuses a row's grip cell and enters it with Enter, which lands on the grip. */
-async function enterGrip(user: ReturnType<typeof userEvent.setup>, rowName: string) {
-  const gripCell = grip(rowName).closest('td');
-  if (gripCell === null) throw new Error(`${rowName} has no grip cell`);
-  act(() => gripCell.focus());
-  await user.keyboard('{Enter}');
-  expect(grip(rowName)).toHaveFocus();
+/** The names of the body rows that have `attribute`, top to bottom. */
+function namesOfRowsWith(attribute: string): string[] {
+  return [...document.querySelectorAll(`tbody tr[${attribute}]`)].map(
+    (row) => row.querySelector('[aria-colindex]:not([data-toggle-cell])')?.textContent ?? '',
+  );
 }
 
 function draggedRowNames(): string[] {
-  return [...document.querySelectorAll('tbody tr[data-dragged]')].map(
-    (row) => row.querySelector('[aria-colindex]:not([data-toggle-cell])')?.textContent ?? '',
-  );
+  return namesOfRowsWith('data-dragged');
 }
 
 function dropTargetNames(): string[] {
-  return [...document.querySelectorAll('tbody tr[data-drop-target]')].map(
-    (row) => row.querySelector('[aria-colindex]:not([data-toggle-cell])')?.textContent ?? '',
-  );
+  return namesOfRowsWith('data-drop-target');
 }
 
-/** How far the overlay has moved down from where the drag started. */
-function overlayOffset(): number {
+/** How far the overlay has moved from where the drag started, sideways and down. */
+function overlayTranslation(): { sideways: number; down: number } {
   const transform = dragOverlay()?.style.transform ?? '';
-  const offset = /translate3d\([-\d.]+px, ([-\d.]+)px/.exec(transform)?.[1];
-  if (offset === undefined) throw new Error(`no overlay translation in "${transform}"`);
-  return Number(offset);
+  const match = /translate3d\(([-\d.]+)px, ([-\d.]+)px/.exec(transform);
+  if (match === null) throw new Error(`no overlay translation in "${transform}"`);
+  return { sideways: Number(match[1]), down: Number(match[2]) };
 }
 
 describe('dragging rows onto rows', () => {
@@ -416,15 +411,15 @@ describe('dragging rows onto rows', () => {
 
     // Folder 5's centre is at 220: the label's top goes to 208, 48px down from 160.
     await user.keyboard('{ArrowDown}');
-    expect(overlayOffset()).toBe(48);
+    expect(overlayTranslation().down).toBe(48);
     expect(dropTargetNames()).toEqual(['Folder 5']);
 
     await user.keyboard('{ArrowDown}');
-    expect(overlayOffset()).toBe(88);
+    expect(overlayTranslation().down).toBe(88);
     expect(dropTargetNames()).toEqual(['Document 6.pdf']);
 
     await user.keyboard('{ArrowUp}');
-    expect(overlayOffset()).toBe(48);
+    expect(overlayTranslation().down).toBe(48);
     expect(dropTargetNames()).toEqual(['Folder 5']);
     await user.keyboard('{Escape}');
   });
@@ -593,14 +588,6 @@ describe('dragging rows onto rows', () => {
       };
     }
 
-    /** How far the overlay has moved sideways from the grabbed row's start. */
-    function overlaySideways(): number {
-      const transform = dragOverlay()?.style.transform ?? '';
-      const offset = /translate3d\(([-\d.]+)px/.exec(transform)?.[1];
-      if (offset === undefined) throw new Error(`no overlay translation in "${transform}"`);
-      return Number(offset);
-    }
-
     afterEach(() => {
       restoreGripRects();
     });
@@ -614,9 +601,9 @@ describe('dragging rows onto rows', () => {
       await enterGrip(user, 'Document 4.pdf');
       await user.keyboard(' ');
       // The row starts at 0 and the grip at 120: the label moves 120px along, and stays there.
-      expect(overlaySideways()).toBe(120);
+      expect(overlayTranslation().sideways).toBe(120);
       await user.keyboard('{ArrowDown}');
-      expect(overlaySideways()).toBe(120);
+      expect(overlayTranslation().sideways).toBe(120);
       expect(dragOverlay()).toHaveStyle({ direction: 'ltr' });
       await user.keyboard('{Escape}');
     });
@@ -651,7 +638,7 @@ describe('dragging rows onto rows', () => {
         await enterGrip(user, 'Document 4.pdf');
         await user.keyboard(' ');
         // The row ends at 800 and the grip at 700: the label's end moves 100px back.
-        expect(overlaySideways()).toBe(-100);
+        expect(overlayTranslation().sideways).toBe(-100);
         expect(dragOverlay()).toHaveStyle({ direction: 'rtl' });
         await user.keyboard('{Escape}');
       } finally {

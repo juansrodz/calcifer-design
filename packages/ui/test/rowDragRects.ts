@@ -1,4 +1,6 @@
-import { waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
+import type userEvent from '@testing-library/user-event';
+import { expect } from 'vitest';
 
 // Shared by the tests that drive a DataGrid row drag in jsdom, which lays out nothing.
 
@@ -41,6 +43,19 @@ export async function findDragLiveRegion(): Promise<HTMLElement> {
     if (region === null) throw new Error('no dnd-kit live region yet');
     return region;
   });
+}
+
+/** Focuses a row's grip cell and enters it with Enter, which lands on the grip. */
+export async function enterGrip(
+  user: ReturnType<typeof userEvent.setup>,
+  rowName: string,
+): Promise<void> {
+  const gripButton = screen.getByRole('button', { name: `Move ${rowName}` });
+  const gripCell = gripButton.closest('td');
+  if (gripCell === null) throw new Error(`${rowName} has no grip cell`);
+  act(() => gripCell.focus());
+  await user.keyboard('{Enter}');
+  expect(gripButton).toHaveFocus();
 }
 
 /** The fixed wrapper dnd-kit sizes to the grabbed row; the floating label is its only child. */

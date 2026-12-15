@@ -223,19 +223,13 @@ describe('rowCollisionDetectionWithin', () => {
   it('finds no row under the pointer outside the visible body, as under the header band', () => {
     // The body shows 30 to 90: row-0 runs under the header band above it, row-2 under the footer.
     const clipped = rowCollisionDetectionWithin(() => rectOf(30, 60));
-    const over = (y: number) =>
-      clipped({ ...baseArguments, pointerCoordinates: { x: 50, y } }).map(
-        (collision) => collision.id,
-      );
+    const over = (y: number, x = 50) =>
+      clipped({ ...baseArguments, pointerCoordinates: { x, y } }).map((collision) => collision.id);
     expect(over(10)).toEqual([]);
     expect(over(100)).toEqual([]);
     expect(over(50)).toEqual(['row-1']);
     // Beside the body, where a row runs on past the scroll area's edge.
-    expect(
-      clipped({ ...baseArguments, pointerCoordinates: { x: 250, y: 50 } }).map(
-        (collision) => collision.id,
-      ),
-    ).toEqual([]);
+    expect(over(50, 250)).toEqual([]);
   });
 
   it('finds no row under the pointer while the body is not measured', () => {

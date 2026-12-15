@@ -1,10 +1,11 @@
 import { composeStories } from '@storybook/react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe, axeDocument } from '../../../test/axe';
 import { installElementSize } from '../../../test/elementSize';
 import {
+  enterGrip,
   findDragLiveRegion,
   installDragLabelRects,
   installRowRects,
@@ -42,16 +43,6 @@ function textOfEachRow(columnName: string): string[] {
 }
 
 type User = ReturnType<typeof userEvent.setup>;
-
-/** Focuses a row's grip cell and enters it with Enter, which lands on the grip. */
-async function enterGrip(user: User, rowName: string) {
-  const gripButton = screen.getByRole('button', { name: `Move ${rowName}` });
-  const gripCell = gripButton.closest('td');
-  if (gripCell === null) throw new Error(`${rowName} has no grip cell`);
-  act(() => gripCell.focus());
-  await user.keyboard('{Enter}');
-  expect(gripButton).toHaveFocus();
-}
 
 /**
  * Picks a row up by its grip, moves one row with an arrow key and drops it there. dnd-kit listens
