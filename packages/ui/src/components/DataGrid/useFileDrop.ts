@@ -13,10 +13,17 @@ type FileDropHandlers = Pick<
   'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'
 >;
 
-/** Whether the drag brings files in; a drag of text, a link or an image from the page does not. */
+/** Whether the drag lists files; a drag from the page can too, so this alone is not enough. */
 function carriesFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer.types ?? []).includes('Files');
 }
+
+/** Whether the event comes from the element's own DOM, not a portal that React bubbles through. */
+function fromWithin(event: DragEvent<HTMLElement>): boolean {
+  return event.target instanceof Node && event.currentTarget.contains(event.target);
+}
+
+const pointerTypes = ['pointerdown', 'pointermove', 'pointerup'] as const;
 
 /**
  * Takes files dragged onto an element from outside the page. `over` is true from the first enter
@@ -40,24 +47,36 @@ export function useFileDrop(onFilesDrop: ((files: File[]) => void) | undefined):
   // A drag that began in this page, whatever its types say: a browser may list Files for an image.
   const startedInPage = useRef(false);
 
-  // A drag the handlers stopped hearing of must not leave the count or the overlay behind.
+  // Marks a drag that starts in the page, and forgets it as that drag ends, however it ends.
   useEffect(() => {
     if (!enabled) return undefined;
     const ownerDocument = cardRef.current?.ownerDocument ?? document;
-    const begin = () => {
+    const remember = () => {
       startedInPage.current = true;
     };
-    const end = () => {
+    const forget = () => {
       startedInPage.current = false;
     };
-    ownerDocument.addEventListener('dragstart', begin, true);
-    ownerDocument.addEventListener('dragend', end);
-    // After the card's own drop handler, which bubbles up to the document first.
-    ownerDocument.addEventListener('drop', end);
+    // A drop on the card is the card's to read, and its handler forgets the mark.
+    const forgetOutsideCard = (event: Event) => {
+      const card = cardRef.current;
+      if (!(event.target instanceof Node && card?.contains(event.target))) forget();
+    };
+    // A cancelled dragstart sends no dragend, but the browser sends no pointer events mid-drag.
+    const pointerOptions = { capture: true, passive: true };
+    ownerDocument.addEventListener('dragstart', remember, true);
+    ownerDocument.addEventListener('dragend', forget, true);
+    ownerDocument.addEventListener('drop', forgetOutsideCard, true);
+    for (const pointerType of pointerTypes) {
+      ownerDocument.addEventListener(pointerType, forget, pointerOptions);
+    }
     return () => {
-      ownerDocument.removeEventListener('dragstart', begin, true);
-      ownerDocument.removeEventListener('dragend', end);
-      ownerDocument.removeEventListener('drop', end);
+      ownerDocument.removeEventListener('dragstart', remember, true);
+      ownerDocument.removeEventListener('dragend', forget, true);
+      ownerDocument.removeEventListener('drop', forgetOutsideCard, true);
+      for (const pointerType of pointerTypes) {
+        ownerDocument.removeEventListener(pointerType, forget, pointerOptions);
+      }
       startedInPage.current = false;
       depth.current = 0;
       setOver(false);
@@ -66,7 +85,13 @@ export function useFileDrop(onFilesDrop: ((files: File[]) => void) | undefined):
 
   if (!enabled) return { over: false, handlers: undefined, cardRef };
 
-  const bringsFiles = (event: DragEvent) => !startedInPage.current && carriesFiles(event);
+  const bringsFiles = (event: DragEvent<HTMLElement>) =>
+    fromWithin(event) && !startedInPage.current && carriesFiles(event);
+
+  const reset = () => {
+    depth.current = 0;
+    setOver(false);
+  };
 
   return {
     over,
@@ -79,22 +104,33 @@ export function useFileDrop(onFilesDrop: ((files: File[]) => void) | undefined):
         setOver(true);
       },
       onDragOver: (event) => {
-        if (!bringsFiles(event)) return;
+        // A drop zone inside the card that took the drag keeps it.
+        if (event.defaultPrevented || !bringsFiles(event)) return;
         // Cancelling is what makes the element a place to drop.
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
       },
-      onDragLeave: () => {
-        if (depth.current === 0) return;
+      onDragLeave: (event) => {
+        if (depth.current === 0 || !fromWithin(event)) return;
+        // Off the card: an element that went away mid-drag never sent its own leave.
+        const next = event.relatedTarget;
+        if (next instanceof Node && !event.currentTarget.contains(next)) {
+          reset();
+          return;
+        }
         depth.current -= 1;
         if (depth.current === 0) setOver(false);
       },
       onDrop: (event) => {
-        if (!bringsFiles(event)) return;
+        const takes = !event.defaultPrevented && bringsFiles(event);
+        if (fromWithin(event)) startedInPage.current = false;
+        if (!takes) {
+          // The browser sends no leave after a drop, wherever it lands in the card.
+          if (fromWithin(event)) reset();
+          return;
+        }
         event.preventDefault();
-        // The browser sends no leave after a drop.
-        depth.current = 0;
-        setOver(false);
+        reset();
         const files = Array.from(event.dataTransfer.files);
         if (files.length > 0) latestOnFilesDrop.current?.(files);
       },
