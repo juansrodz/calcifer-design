@@ -1022,6 +1022,12 @@ function withFilesMoved(rows: FileRow[], files: FileRow[], folder: FileRow): Fil
     );
 }
 
+/** The row ids that are not among `files`. */
+function idsWithout(rowIds: string[], files: FileRow[]): string[] {
+  const fileIds = new Set(files.map((file) => file.id));
+  return rowIds.filter((rowId) => !fileIds.has(rowId));
+}
+
 function DragRowsToFoldersGrid() {
   const [rows, setRows] = useState(() => makeFileRows(40));
   const [selectedRowIds, setSelectedRowIds] = useState(['entry-2', 'entry-3']);
@@ -1032,9 +1038,7 @@ function DragRowsToFoldersGrid() {
 
   const moveFiles = (files: FileRow[], folder: FileRow) => {
     setRows((current) => withFilesMoved(current, files, folder));
-    setSelectedRowIds((current) =>
-      current.filter((rowId) => !files.some((file) => file.id === rowId)),
-    );
+    setSelectedRowIds((current) => idsWithout(current, files));
     setMessage(`Moved ${filesText(files.length)} to ${folder.name}.`);
   };
 
@@ -1233,9 +1237,7 @@ function ServerDragRowsGrid() {
     loadedCountRef.current -= files.length;
     setRows((current) => withFilesMoved(current, files, folder));
     setTotal((current) => (current === undefined ? current : current - files.length));
-    setSelectedRowIds((current) =>
-      current.filter((rowId) => !files.some((file) => file.id === rowId)),
-    );
+    setSelectedRowIds((current) => idsWithout(current, files));
     setMessage(`Moved ${filesText(files.length)} to ${folder.name}.`);
   };
 
