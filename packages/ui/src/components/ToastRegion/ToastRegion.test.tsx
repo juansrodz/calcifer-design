@@ -6,13 +6,14 @@ import { axeDocument } from '../../../test/axe';
 import { ToastRegion, createToastManager } from './ToastRegion';
 import * as stories from './ToastRegion.stories';
 
-const { Default, Danger, WithTwoActions } = composeStories(stories);
+const { Default, Danger, WithTwoActions, Tagged } = composeStories(stories);
 
 describe('ToastRegion', () => {
   it.each([
     ['Default', Default],
     ['Danger', Danger],
     ['WithTwoActions', WithTwoActions],
+    ['Tagged', Tagged],
   ])('%s has no axe violations', async (_name, Story) => {
     render(<Story />);
     expect(await axeDocument()).toHaveNoViolations();
@@ -24,6 +25,17 @@ describe('ToastRegion', () => {
     manager.add({ title: 'Remote removed' });
     await screen.findByText('Remote removed');
     expect(screen.getAllByRole('region', { name: 'Notifications' })).toHaveLength(1);
+  });
+
+  it('hands its data attributes and className to the landmark it draws', async () => {
+    const manager = createToastManager();
+    render(<ToastRegion manager={manager} data-toast-region="main" className="app-toasts" />);
+    manager.add({ title: 'Remote removed' });
+    await screen.findByText('Remote removed');
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).toHaveAttribute('data-toast-region', 'main');
+    // The library's own classes stay beside the caller's.
+    expect(region).toHaveClass('viewport', 'app-toasts');
   });
 
   it('names the toast with its title and describes it with its description', async () => {

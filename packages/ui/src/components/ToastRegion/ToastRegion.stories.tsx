@@ -112,3 +112,25 @@ export const WithTwoActions: Story = {
     await expect(closeBox.top).toBeCloseTo(headingBox.top, 0);
   },
 };
+
+/** The region takes `data-*` attributes and a `className`, for an app that finds it by them. */
+export const Tagged: Story = {
+  args: { 'data-toast-region': 'main', className: 'app-toasts' },
+  render: (args) => (
+    <>
+      <Button
+        variant="secondary"
+        onClick={() => args.manager.add({ title: 'Remote removed', timeout: 0 })}
+      >
+        Raise a toast
+      </Button>
+      <ToastRegion {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Raise a toast' }));
+    const region = await screen.findByRole('region', { name: 'Notifications' });
+    await expect(region).toHaveAttribute('data-toast-region', 'main');
+    await expect(region).toHaveClass('app-toasts');
+  },
+};
