@@ -83,8 +83,9 @@ describe('Alert', () => {
         Guardado.
       </Alert>,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Listo');
-    expect(screen.getByRole('status')).not.toHaveTextContent('Success');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Listo');
+    expect(status).not.toHaveTextContent('Success');
   });
 
   it('renders the heading above the body', () => {
