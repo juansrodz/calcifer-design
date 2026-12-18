@@ -27,10 +27,15 @@ export interface AlertProps {
   onDismiss?: () => void;
   /** The dismiss control's accessible name. */
   dismissLabel?: string;
+  /**
+   * The word read for each tone, for an app not in English. A tone left out, or `undefined`,
+   * keeps its default: `Information`, `Success`, `Warning` or `Error`.
+   */
+  words?: Partial<Record<AlertTone, string>>;
 }
 
 /** Read by assistive technology so the tone is never carried by colour alone. */
-const toneWords: Record<AlertTone, string> = {
+const DEFAULT_WORDS: Record<AlertTone, string> = {
   info: 'Information',
   success: 'Success',
   warning: 'Warning',
@@ -98,6 +103,7 @@ export function Alert({
   announce = false,
   onDismiss,
   dismissLabel = 'Dismiss',
+  words,
 }: AlertProps) {
   const politeness: 'assertive' | 'polite' = tone === 'danger' ? 'assertive' : 'polite';
   const liveProps = announce
@@ -113,7 +119,7 @@ export function Alert({
         <ToneIcon tone={tone} />
       </span>
       <div className={styles.body}>
-        <span className={a11yStyles.visuallyHidden}>{toneWords[tone]}</span>
+        <span className={a11yStyles.visuallyHidden}>{words?.[tone] ?? DEFAULT_WORDS[tone]}</span>
         {heading !== undefined ? <Heading className={styles.heading}>{heading}</Heading> : null}
         <div>{children}</div>
       </div>

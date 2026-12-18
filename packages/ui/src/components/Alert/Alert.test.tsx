@@ -6,7 +6,7 @@ import { axe } from '../../../test/axe';
 import { Alert } from './Alert';
 import * as stories from './Alert.stories';
 
-const { Info, Success, Warning, Danger, WithHeading, Dismissible, Announced } =
+const { Info, Success, Warning, Danger, WithHeading, Dismissible, Announced, InSpanish } =
   composeStories(stories);
 
 describe('Alert', () => {
@@ -18,6 +18,7 @@ describe('Alert', () => {
     ['WithHeading', WithHeading],
     ['Dismissible', Dismissible],
     ['Announced', Announced],
+    ['InSpanish', InSpanish],
   ])('%s has no axe violations', async (_name, Story) => {
     const { container } = render(<Story />);
     expect(await axe(container)).toHaveNoViolations();
@@ -52,6 +53,41 @@ describe('Alert', () => {
   ] as const)('names the %s tone in text, so colour is never the only signal', (tone, word) => {
     render(<Alert tone={tone}>Body copy.</Alert>);
     expect(screen.getByText(word)).toBeInTheDocument();
+  });
+
+  it('says the tone in the words it is given, and not in the English ones', () => {
+    render(
+      <Alert tone="warning" words={{ warning: 'Advertencia' }}>
+        Cuerpo.
+      </Alert>,
+    );
+    expect(screen.getByText('Advertencia')).toBeInTheDocument();
+    expect(screen.queryByText('Warning')).not.toBeInTheDocument();
+  });
+
+  it('keeps the English word for a tone the words leave out, or give as undefined', () => {
+    const { rerender } = render(
+      <Alert tone="danger" words={{ warning: 'Advertencia' }}>
+        Body copy.
+      </Alert>,
+    );
+    expect(screen.getByText('Error')).toBeInTheDocument();
+    rerender(
+      <Alert tone="danger" words={{ danger: undefined }}>
+        Body copy.
+      </Alert>,
+    );
+    expect(screen.getByText('Error')).toBeInTheDocument();
+  });
+
+  it('reads the given word as part of the alert for assistive technology', () => {
+    render(
+      <Alert tone="success" words={{ success: 'Listo' }} announce>
+        Guardado.
+      </Alert>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Listo');
+    expect(screen.getByRole('status')).not.toHaveTextContent('Success');
   });
 
   it('renders the heading above the body', () => {
