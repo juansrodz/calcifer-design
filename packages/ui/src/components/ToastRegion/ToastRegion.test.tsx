@@ -31,8 +31,7 @@ describe('ToastRegion', () => {
     const manager = createToastManager();
     render(<ToastRegion manager={manager} data-toast-region="main" className="app-toasts" />);
     manager.add({ title: 'Remote removed' });
-    await screen.findByText('Remote removed');
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = await screen.findByRole('region', { name: 'Notifications' });
     expect(region).toHaveAttribute('data-toast-region', 'main');
     // The library's own classes stay beside the caller's.
     expect(region).toHaveClass('viewport', 'app-toasts');
