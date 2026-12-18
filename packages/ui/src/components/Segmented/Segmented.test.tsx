@@ -23,6 +23,7 @@ const {
   ManyOptions,
   Controlled,
   Dark,
+  OptionsInTheirOwnLanguage,
 } = composeStories(stories);
 
 const options = [
@@ -53,6 +54,7 @@ describe('Segmented', () => {
     ['ManyOptions', ManyOptions],
     ['Controlled', Controlled],
     ['Dark', Dark],
+    ['OptionsInTheirOwnLanguage', OptionsInTheirOwnLanguage],
   ])('%s has no axe violations', async (_name, Story) => {
     render(<Story />);
     expect(await axeDocument()).toHaveNoViolations();
@@ -66,6 +68,20 @@ describe('Segmented', () => {
       'Week',
       'Month',
     ]);
+  });
+
+  it('writes an option’s lang on its button, and no lang on an option without one', () => {
+    render(
+      <Segmented
+        aria-label="Language"
+        options={[
+          { value: 'en', label: 'English' },
+          { value: 'es', label: 'Español', lang: 'es' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Español' })).toHaveAttribute('lang', 'es');
+    expect(screen.getByRole('button', { name: 'English' })).not.toHaveAttribute('lang');
   });
 
   it('can be named by aria-labelledby instead', () => {
