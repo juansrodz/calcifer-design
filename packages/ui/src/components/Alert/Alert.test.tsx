@@ -55,9 +55,9 @@ describe('Alert', () => {
     expect(screen.getByText(word)).toBeInTheDocument();
   });
 
-  it('says the tone in the words it is given, and not in the English ones', () => {
+  it('says the tone in the labels it is given, and not in the English words', () => {
     render(
-      <Alert tone="warning" words={{ warning: 'Advertencia' }}>
+      <Alert tone="warning" toneLabels={{ warning: 'Advertencia' }}>
         Cuerpo.
       </Alert>,
     );
@@ -65,15 +65,15 @@ describe('Alert', () => {
     expect(screen.queryByText('Warning')).not.toBeInTheDocument();
   });
 
-  it('keeps the English word for a tone the words leave out, or give as undefined', () => {
+  it('keeps the English word for a tone the labels leave out, or give as undefined', () => {
     const { rerender } = render(
-      <Alert tone="danger" words={{ warning: 'Advertencia' }}>
+      <Alert tone="danger" toneLabels={{ warning: 'Advertencia' }}>
         Body copy.
       </Alert>,
     );
     expect(screen.getByText('Error')).toBeInTheDocument();
     rerender(
-      <Alert tone="danger" words={{ danger: undefined }}>
+      <Alert tone="danger" toneLabels={{ danger: undefined }}>
         Body copy.
       </Alert>,
     );
@@ -82,7 +82,7 @@ describe('Alert', () => {
 
   it('reads the given word as part of the alert for assistive technology', () => {
     render(
-      <Alert tone="success" words={{ success: 'Listo' }} announce>
+      <Alert tone="success" toneLabels={{ success: 'Listo' }} announce>
         Guardado.
       </Alert>,
     );
