@@ -65,15 +65,12 @@ describe('Alert', () => {
     expect(screen.queryByText('Warning')).not.toBeInTheDocument();
   });
 
-  it('keeps the English word for a tone the labels leave out, or give as undefined', () => {
-    const { rerender } = render(
-      <Alert tone="danger" toneLabels={{ warning: 'Advertencia' }}>
-        Body copy.
-      </Alert>,
-    );
-    expect(screen.getByText('Error')).toBeInTheDocument();
-    rerender(
-      <Alert tone="danger" toneLabels={{ danger: undefined }}>
+  it.each([
+    ['leave out', { warning: 'Advertencia' }],
+    ['give as undefined', { danger: undefined }],
+  ])('keeps the English word for a tone the labels %s', (_case, toneLabels) => {
+    render(
+      <Alert tone="danger" toneLabels={toneLabels}>
         Body copy.
       </Alert>,
     );
