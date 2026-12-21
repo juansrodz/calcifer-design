@@ -1,12 +1,12 @@
 import { composeStories } from '@storybook/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
 import { ToastRegion, createToastManager } from './ToastRegion';
 import * as stories from './ToastRegion.stories';
 
-const { Default, Danger, WithTwoActions, Tagged } = composeStories(stories);
+const { Default, Danger, WithTwoActions, Tagged, Top, CustomEdges } = composeStories(stories);
 
 describe('ToastRegion', () => {
   it.each([
@@ -14,6 +14,8 @@ describe('ToastRegion', () => {
     ['Danger', Danger],
     ['WithTwoActions', WithTwoActions],
     ['Tagged', Tagged],
+    ['Top', Top],
+    ['CustomEdges', CustomEdges],
   ])('%s has no axe violations', async (_name, Story) => {
     render(<Story />);
     expect(await axeDocument()).toHaveNoViolations();
@@ -209,5 +211,68 @@ describe('ToastRegion', () => {
     expect(typeof identifier).toBe('string');
     expect(identifier.length).toBeGreaterThan(0);
     expect(screen.queryByText('Nobody is listening')).not.toBeInTheDocument();
+  });
+
+  describe('placement', () => {
+    /**
+     * Drags a pointer across a toast and returns the direction Base UI says it is being swiped,
+     * which it writes as `data-swipe-direction` only while the drag runs in a direction the toast
+     * allows. Base UI takes the drag's start from the first move, so there are two.
+     */
+    function swipeDirectionAfterDragging(
+      toast: HTMLElement,
+      { deltaX, deltaY }: { deltaX: number; deltaY: number },
+    ) {
+      const pointer = { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 };
+      fireEvent.pointerDown(toast, { ...pointer, button: 0 });
+      fireEvent.pointerMove(toast, pointer);
+      fireEvent.pointerMove(toast, {
+        ...pointer,
+        clientX: pointer.clientX + deltaX,
+        clientY: pointer.clientY + deltaY,
+      });
+      const direction = toast.getAttribute('data-swipe-direction');
+      fireEvent.pointerCancel(toast, pointer);
+      return direction;
+    }
+
+    async function raiseToast(placement?: 'bottom' | 'top') {
+      const manager = createToastManager();
+      render(<ToastRegion manager={manager} placement={placement} />);
+      manager.add({ title: 'Saved', timeout: 0 });
+      const region = await screen.findByRole('region', { name: 'Notifications' });
+      return { region, toast: within(region).getByRole('dialog') };
+    }
+
+    it('docks at the bottom by default', async () => {
+      const { region } = await raiseToast();
+      expect(region).toHaveAttribute('data-placement', 'bottom');
+    });
+
+    it('docks at the bottom when asked to', async () => {
+      const { region } = await raiseToast('bottom');
+      expect(region).toHaveAttribute('data-placement', 'bottom');
+    });
+
+    it('docks at the top when asked to', async () => {
+      const { region } = await raiseToast('top');
+      expect(region).toHaveAttribute('data-placement', 'top');
+    });
+
+    it('swipes away downward or right at the bottom, as Base UI does by default', async () => {
+      const { toast } = await raiseToast('bottom');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 0, deltaY: 30 })).toBe('down');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 30, deltaY: 0 })).toBe('right');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 0, deltaY: -30 })).toBeNull();
+      expect(swipeDirectionAfterDragging(toast, { deltaX: -30, deltaY: 0 })).toBeNull();
+    });
+
+    it('swipes away upward or right at the top, toward the edge it hangs from', async () => {
+      const { toast } = await raiseToast('top');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 0, deltaY: -30 })).toBe('up');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 30, deltaY: 0 })).toBe('right');
+      expect(swipeDirectionAfterDragging(toast, { deltaX: 0, deltaY: 30 })).toBeNull();
+      expect(swipeDirectionAfterDragging(toast, { deltaX: -30, deltaY: 0 })).toBeNull();
+    });
   });
 });

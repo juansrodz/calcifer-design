@@ -132,6 +132,10 @@ const UI_CONSUMER_HOOK_PROPERTIES = [
   '--toggle-chip-pressed-ring',
   '--toggle-chip-font-size',
   '--progress-bar-track-size',
+  '--toast-edge-info',
+  '--toast-edge-success',
+  '--toast-edge-warning',
+  '--toast-edge-danger',
 ] as const;
 
 /** Every component source a consumer gets: `.tsx` under `src/components`, minus tests and stories. */

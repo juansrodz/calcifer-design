@@ -2,7 +2,15 @@
    anchored surface, and Base UI drives it through five custom properties of its own
    (--toast-index, --toast-offset-y, --toast-height, --toast-swipe-movement-x/y). It takes
    exactly one thing from `popup.module.css` — `.toastLayer` — so the tier's stacking order
-   stays in one file. */
+   stays in one file.
+
+   The stack docks at the bottom unless the viewport says `data-placement='top'`; the top rules sit
+   after the bottom ones and change only the edge it hangs from, the direction it peeks and fans
+   in, and the side it slides in from. Over each tone's edge sit four consumer hooks, read here and
+   declared nowhere: `--toast-edge-info`, `--toast-edge-success`, `--toast-edge-warning` and
+   `--toast-edge-danger`, each falling back to the tone's own colour token. A custom property
+   inherits, so a consumer sets them on any ancestor of the portal container, or on the region
+   through `className`; the neutral toast, with no tone, has no hook. */
 .viewport {
   position: fixed;
   right: var(--space-5);
@@ -42,9 +50,9 @@
    one (`toast/store.js`: `offsetY += toast.height || 0`), so a bottom-docked stack has to negate
    it — a bare `translateY(var(--toast-offset-y))` pushes every toast but the newest down past
    the bottom edge of the window, which is what Base UI's own bottom-anchored example negates it
-   for. The `--toast-index * --space-2` term is the gap between fanned toasts, matching the
-   0.5rem peek the collapsed state uses. jsdom has no layout, so no test can catch this: check it
-   in the story. */
+   for. A top-docked stack uses it as it is (see the top placement below). The
+   `--toast-index * --space-2` term is the gap between fanned toasts, matching the 0.5rem peek the
+   collapsed state uses. jsdom has no layout, so no test can catch this: check it in the story. */
 .toast[data-expanded] {
   transform: translateY(calc((var(--toast-offset-y) + var(--toast-index) * var(--space-2)) * -1));
 }
@@ -64,19 +72,45 @@
 }
 
 .toast[data-type='info'] {
-  border-inline-start-color: var(--color-accent);
+  border-inline-start-color: var(--toast-edge-info, var(--color-accent));
 }
 
 .toast[data-type='success'] {
-  border-inline-start-color: var(--color-success);
+  border-inline-start-color: var(--toast-edge-success, var(--color-success));
 }
 
 .toast[data-type='warning'] {
-  border-inline-start-color: var(--color-warning);
+  border-inline-start-color: var(--toast-edge-warning, var(--color-warning));
 }
 
 .toast[data-type='danger'] {
-  border-inline-start-color: var(--color-danger);
+  border-inline-start-color: var(--toast-edge-danger, var(--color-danger));
+}
+
+/* Top placement: the viewport hangs from the top edge, below the notch where there is one, and
+   each toast hangs from the viewport's top. The collapsed stack peeks downward, older toasts 0.5rem
+   lower each (the sign of the bottom stack's translateY, flipped), and the fan-out uses
+   `--toast-offset-y` as Base UI supplies it, positive, with no negation. A new toast slides in from
+   above. The selectors carry the viewport's attribute so each outweighs the bottom rule it
+   replaces, whatever the order. */
+.viewport[data-placement='top'] {
+  top: calc(var(--space-5) + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
+.viewport[data-placement='top'] .toast {
+  top: 0;
+  bottom: auto;
+  transform: translateY(calc(var(--toast-index) * 0.5rem))
+    scale(calc(1 - var(--toast-index) * 0.04));
+}
+
+.viewport[data-placement='top'] .toast[data-expanded] {
+  transform: translateY(calc(var(--toast-offset-y) + var(--toast-index) * var(--space-2)));
+}
+
+.viewport[data-placement='top'] .toast[data-starting-style] {
+  transform: translateY(-100%);
 }
 
 .content {
