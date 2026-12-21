@@ -96,6 +96,12 @@ export function createToastManager(): ToastManager {
   };
 }
 
+/** The screen edge a `ToastRegion`'s stack docks to. */
+export type ToastPlacement = 'bottom' | 'top';
+
+/** Base UI's own default is `['down', 'right']`, so a bottom stack passes nothing and keeps it. */
+const topSwipeDirection: ('up' | 'right')[] = ['up', 'right'];
+
 export interface ToastRegionProps {
   /** The manager this region renders. One region per manager, and one manager per page. */
   manager: ToastManager;
@@ -107,7 +113,20 @@ export interface ToastRegionProps {
   timeout?: number;
   /** The accessible name of each toast's close control. */
   closeLabel?: string;
-  /** Added to the landmark's own classes. */
+  /**
+   * Which screen edge the stack docks to. At `'top'` it peeks and fans downward and a toast swipes
+   * away up or right; the landmark carries the value as `data-placement`. At `'top'`, a rule of
+   * your own on the region must not set `bottom`: a heavier selector would win over `bottom: auto`
+   * and stretch the region.
+   */
+  placement?: ToastPlacement;
+  /**
+   * Added to the landmark's own classes. A class here is also where a consumer sets the edge
+   * colours, four custom properties that inherit, so any ancestor of the portal container works
+   * as well: `--toast-edge-info`, `--toast-edge-success`, `--toast-edge-warning` and
+   * `--toast-edge-danger` paint the start edge of that tone's toast. Each defaults to the tone's
+   * own colour token, and a toast with no tone keeps its neutral edge.
+   */
   className?: string;
   /** Any `data-*` attribute, written onto the landmark: the element with `role="region"`. */
   [dataAttribute: `data-${string}`]: string | number | boolean | undefined;
@@ -119,7 +138,7 @@ export interface ToastRegionProps {
  * options decide what appears. The secondary action has no Base UI part, so it is a plain
  * button, drawn only when the toast carries one.
  */
-function ToastList({ closeLabel }: { closeLabel: string }) {
+function ToastList({ closeLabel, placement }: { closeLabel: string; placement: ToastPlacement }) {
   const { toasts, close } = BaseToast.useToastManager<ToastData>();
   return toasts.map((toastObject) => {
     const secondaryAction = toastObject.data?.secondaryAction;
@@ -129,6 +148,7 @@ function ToastList({ closeLabel }: { closeLabel: string }) {
         key={toastObject.id}
         toast={toastObject}
         className={styles.toast}
+        swipeDirection={placement === 'top' ? topSwipeDirection : undefined}
         data-two-actions={hasTwoActions ? '' : undefined}
       >
         <BaseToast.Content className={styles.content}>
@@ -182,6 +202,7 @@ export function ToastRegion({
   limit = 3,
   timeout = 5000,
   closeLabel = 'Close',
+  placement = 'bottom',
   className,
   ...dataAttributes
 }: ToastRegionProps) {
@@ -193,8 +214,9 @@ export function ToastRegion({
           {...dataAttributes}
           className={[popupStyles.toastLayer, styles.viewport, className].filter(Boolean).join(' ')}
           aria-label={label}
+          data-placement={placement}
         >
-          <ToastList closeLabel={closeLabel} />
+          <ToastList closeLabel={closeLabel} placement={placement} />
         </BaseToast.Viewport>
       </BaseToast.Portal>
     </BaseToast.Provider>

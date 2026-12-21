@@ -26,6 +26,13 @@ export interface PopoverProps {
   /** Gap between the anchor and the popup, in pixels. */
   sideOffset?: number;
   /**
+   * How the popup avoids the window's edges, as Base UI's `collisionAvoidance`. Left out, it flips
+   * to the opposite side when it does not fit; `{ side: 'none' }` keeps `side` whatever the room.
+   * With `side: 'none'` the popup shrinks to the room left and scrolls, so its content should
+   * include a focusable control.
+   */
+  collisionAvoidance?: BasePopover.Positioner.Props['collisionAvoidance'];
+  /**
    * `true` locks page scroll, blocks pointer interaction outside, and paints the scrim.
    * `'trap-focus'` traps focus and nothing else: page scroll keeps working and clicks outside
    * still land, so it paints **no** scrim — a full-viewport wash that swallows every outside
@@ -58,6 +65,7 @@ export function Popover({
   side = 'bottom',
   align = 'center',
   sideOffset = 8,
+  collisionAvoidance,
   modal = false,
   closeLabel = 'Close',
   open,
@@ -92,6 +100,7 @@ export function Popover({
           side={side}
           align={align}
           sideOffset={sideOffset}
+          collisionAvoidance={collisionAvoidance}
         >
           <BasePopover.Popup className={popupStyles.surface} data-popup="popover">
             <BasePopover.Title className={styles.heading} render={<Heading />}>
