@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { axeDocument } from '../../../test/axe';
 import { ToastRegion, createToastManager } from './ToastRegion';
+import type { ToastPlacement } from './ToastRegion';
 import * as stories from './ToastRegion.stories';
 
 const { Default, Danger, WithTwoActions, Tagged, Top, CustomEdges } = composeStories(stories);
@@ -236,7 +237,7 @@ describe('ToastRegion', () => {
       return direction;
     }
 
-    async function raiseToast(placement?: 'bottom' | 'top') {
+    async function raiseToast(placement?: ToastPlacement) {
       const manager = createToastManager();
       render(<ToastRegion manager={manager} placement={placement} />);
       manager.add({ title: 'Saved', timeout: 0 });

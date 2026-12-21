@@ -59,6 +59,7 @@ export type {
   ToastOptions,
   ToastTone,
   ToastAction,
+  ToastPlacement,
 } from './components/ToastRegion/ToastRegion';
 export { Field } from './components/Field/Field';
 export type { FieldProps } from './components/Field/Field';

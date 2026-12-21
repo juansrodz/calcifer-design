@@ -936,6 +936,19 @@ const expectations: ReadonlyArray<Expectation> = [
     contains: ['box-shadow: var(--shadow-raised);'],
     lacks: ['--elevation'],
   },
+  // A toast's tone edges: each reads the consumer's hook (`--toast-edge-info` and its siblings, set
+  // from a class on the region or an ancestor of the portal container) over the tone's colour token.
+  // Nothing in the file declares a hook, so the consumer's value wins wherever it is set.
+  {
+    file: 'components/ToastRegion/ToastRegion.module.css',
+    contains: [
+      ' border-inline-start-color: var(--toast-edge-info, var(--color-accent));',
+      ' border-inline-start-color: var(--toast-edge-success, var(--color-success));',
+      ' border-inline-start-color: var(--toast-edge-warning, var(--color-warning));',
+      ' border-inline-start-color: var(--toast-edge-danger, var(--color-danger));',
+    ],
+    lacks: [/--toast-edge-(?:info|success|warning|danger)\s*:/],
+  },
   // A toast's action lost its hover tint to forced colours and kept only the browser's swap of its
   // 1 px border to `Highlight`, under 3:1 from `ButtonText`. It gains the 2 px edge inside that
   // border, as on `Button`; not while focused, whose ring is the outline too.

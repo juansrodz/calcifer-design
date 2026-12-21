@@ -28,6 +28,8 @@ export interface PopoverProps {
   /**
    * How the popup avoids the window's edges, as Base UI's `collisionAvoidance`. Left out, it flips
    * to the opposite side when it does not fit; `{ side: 'none' }` keeps `side` whatever the room.
+   * With `side: 'none'` the popup shrinks to the room left and scrolls, so its content should
+   * include a focusable control.
    */
   collisionAvoidance?: BasePopover.Positioner.Props['collisionAvoidance'];
   /**

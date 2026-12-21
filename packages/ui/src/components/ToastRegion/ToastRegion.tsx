@@ -96,6 +96,9 @@ export function createToastManager(): ToastManager {
   };
 }
 
+/** The screen edge a `ToastRegion`'s stack docks to. */
+export type ToastPlacement = 'bottom' | 'top';
+
 /** Base UI's own default is `['down', 'right']`, so a bottom stack passes nothing and keeps it. */
 const topSwipeDirection: ('up' | 'right')[] = ['up', 'right'];
 
@@ -112,9 +115,11 @@ export interface ToastRegionProps {
   closeLabel?: string;
   /**
    * Which screen edge the stack docks to. At `'top'` it peeks and fans downward and a toast swipes
-   * away up or right; the landmark carries the value as `data-placement`.
+   * away up or right; the landmark carries the value as `data-placement`. At `'top'`, a rule of
+   * your own on the region must not set `bottom`: a heavier selector would win over `bottom: auto`
+   * and stretch the region.
    */
-  placement?: 'bottom' | 'top';
+  placement?: ToastPlacement;
   /**
    * Added to the landmark's own classes. A class here is also where a consumer sets the edge
    * colours, four custom properties that inherit, so any ancestor of the portal container works
@@ -133,7 +138,7 @@ export interface ToastRegionProps {
  * options decide what appears. The secondary action has no Base UI part, so it is a plain
  * button, drawn only when the toast carries one.
  */
-function ToastList({ closeLabel, placement }: { closeLabel: string; placement: 'bottom' | 'top' }) {
+function ToastList({ closeLabel, placement }: { closeLabel: string; placement: ToastPlacement }) {
   const { toasts, close } = BaseToast.useToastManager<ToastData>();
   return toasts.map((toastObject) => {
     const secondaryAction = toastObject.data?.secondaryAction;
