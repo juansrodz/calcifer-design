@@ -28,6 +28,11 @@ export interface SegmentedOption {
    * `icon`: with none, the label stays visible rather than leave a blank button.
    */
   hideLabel?: boolean;
+  /**
+   * The label's language, written as the button's `lang`: a picker's "Español" beside "English".
+   * Left out, no `lang` is written and the option takes the page's.
+   */
+  lang?: string;
   disabled?: boolean;
 }
 
@@ -137,6 +142,7 @@ export function Segmented({
             className={styles.option}
             value={String(index)}
             disabled={option.disabled}
+            lang={option.lang}
             {...toggleGroup.itemProps(option, index)}
           >
             {option.icon ? (

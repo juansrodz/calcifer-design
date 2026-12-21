@@ -6,7 +6,7 @@ import { axe } from '../../../test/axe';
 import { Alert } from './Alert';
 import * as stories from './Alert.stories';
 
-const { Info, Success, Warning, Danger, WithHeading, Dismissible, Announced } =
+const { Info, Success, Warning, Danger, WithHeading, Dismissible, Announced, InSpanish } =
   composeStories(stories);
 
 describe('Alert', () => {
@@ -18,6 +18,7 @@ describe('Alert', () => {
     ['WithHeading', WithHeading],
     ['Dismissible', Dismissible],
     ['Announced', Announced],
+    ['InSpanish', InSpanish],
   ])('%s has no axe violations', async (_name, Story) => {
     const { container } = render(<Story />);
     expect(await axe(container)).toHaveNoViolations();
@@ -52,6 +53,39 @@ describe('Alert', () => {
   ] as const)('names the %s tone in text, so colour is never the only signal', (tone, word) => {
     render(<Alert tone={tone}>Body copy.</Alert>);
     expect(screen.getByText(word)).toBeInTheDocument();
+  });
+
+  it('says the tone in the labels it is given, and not in the English words', () => {
+    render(
+      <Alert tone="warning" toneLabels={{ warning: 'Advertencia' }}>
+        Cuerpo.
+      </Alert>,
+    );
+    expect(screen.getByText('Advertencia')).toBeInTheDocument();
+    expect(screen.queryByText('Warning')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['leave out', { warning: 'Advertencia' }],
+    ['give as undefined', { danger: undefined }],
+  ])('keeps the English word for a tone the labels %s', (_case, toneLabels) => {
+    render(
+      <Alert tone="danger" toneLabels={toneLabels}>
+        Body copy.
+      </Alert>,
+    );
+    expect(screen.getByText('Error')).toBeInTheDocument();
+  });
+
+  it('reads the given word as part of the alert for assistive technology', () => {
+    render(
+      <Alert tone="success" toneLabels={{ success: 'Listo' }} announce>
+        Guardado.
+      </Alert>,
+    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Listo');
+    expect(status).not.toHaveTextContent('Success');
   });
 
   it('renders the heading above the body', () => {

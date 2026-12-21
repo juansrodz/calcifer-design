@@ -173,3 +173,14 @@ export const Controlled: Story = {
   },
 };
 export const Dark: Story = { globals: { theme: 'dark' }, args: { defaultValue: 'week' } };
+/** A language picker names each language in itself, so each option says which language it is in. */
+export const OptionsInTheirOwnLanguage: Story = {
+  args: {
+    'aria-label': 'Language',
+    options: [
+      { value: 'en', label: 'English', lang: 'en' },
+      { value: 'es', label: 'Español', lang: 'es' },
+    ],
+    defaultValue: 'es',
+  },
+};

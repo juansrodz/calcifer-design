@@ -107,6 +107,10 @@ export interface ToastRegionProps {
   timeout?: number;
   /** The accessible name of each toast's close control. */
   closeLabel?: string;
+  /** Added to the landmark's own classes. */
+  className?: string;
+  /** Any `data-*` attribute, written onto the landmark: the element with `role="region"`. */
+  [dataAttribute: `data-${string}`]: string | number | boolean | undefined;
 }
 
 /**
@@ -178,13 +182,16 @@ export function ToastRegion({
   limit = 3,
   timeout = 5000,
   closeLabel = 'Close',
+  className,
+  ...dataAttributes
 }: ToastRegionProps) {
   const container = usePortalContainer();
   return (
     <BaseToast.Provider toastManager={manager.baseManager} limit={limit} timeout={timeout}>
       <BaseToast.Portal container={container}>
         <BaseToast.Viewport
-          className={[popupStyles.toastLayer, styles.viewport].join(' ')}
+          {...dataAttributes}
+          className={[popupStyles.toastLayer, styles.viewport, className].filter(Boolean).join(' ')}
           aria-label={label}
         >
           <ToastList closeLabel={closeLabel} />

@@ -40,3 +40,19 @@ export const Dismissible: Story = {
 export const Announced: Story = {
   args: { tone: 'danger', announce: true, children: 'Saving failed. Nothing was changed.' },
 };
+/** The tone word is read aloud in the app's language: pass `toneLabels` for the tones it uses. */
+export const InSpanish: Story = {
+  args: {
+    tone: 'warning',
+    heading: 'Revisa tu conexión',
+    children: 'No se pudo guardar el cambio. Inténtalo de nuevo.',
+    toneLabels: {
+      info: 'Información',
+      success: 'Éxito',
+      warning: 'Advertencia',
+      danger: 'Error',
+    },
+    dismissLabel: 'Cerrar',
+    onDismiss: fn(),
+  },
+};
